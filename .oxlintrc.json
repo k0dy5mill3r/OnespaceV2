@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "import"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["legacy", "android", "ios", "native", "src-tauri", "dist"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    // These only matter to the React Compiler, which isn't used.
+    "react/purity": "off",
+    "react/refs": "off",
+    "react/preserve-manual-memoization": "off",
+    // Custom controls follow the ARIA patterns: focus and keys are handled by the field, or by the container for its buttons.
+    // Handlers on rows are right-click shortcuts.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/interactive-supports-focus": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-static-element-interactions": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off",
+    // `({ text: _, ...rest })` leaves a field out.
+    "no-unused-vars": ["error", { "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
+    // In dialogs, `data-autofocus` (see CLAUDE.md). TextInput's own `autoFocus` becomes that.
+    "jsx-a11y/no-autofocus": ["error", { "ignoreNonDOM": true }],
+    "jsx-a11y/label-has-associated-control": ["error", { "depth": 4 }],
+    "jsx-a11y/control-has-associated-label": ["error", { "depth": 4 }]
+  }
+}

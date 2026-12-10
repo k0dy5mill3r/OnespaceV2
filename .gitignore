@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+*.local
+.DS_Store
+keystore.properties
+*.jks
+*.keystore
+
+# Gradle output of our Capacitor plugin
+native/onespace-device/android/build/

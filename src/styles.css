@@ -1,0 +1,221 @@
+@import 'tailwindcss';
+
+/* The old Android app's colors (Theme.kt), under our names: card is surfaceContainerLow, tile surfaceContainerHighest,
+   primary-soft primaryContainer. Only line is softer than its outlineVariant, since panes have edges here. */
+/* Static: some of these are only used from code, where Tailwind does not look. */
+@theme static {
+  /* 1.39.2 used Material's default type: Roboto on Android, the closest system face elsewhere. */
+  --font-sans: Roboto, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+
+  --color-canvas: light-dark(#fbf9ff, #121218);
+  --color-surface: light-dark(#fbf9ff, #121218);
+  --color-card: light-dark(#f5f3fb, #1b1b21);
+  --color-card-hover: light-dark(#e9e7f0, #2a292f);
+  --color-raised: light-dark(#ffffff, #1f1f25);
+  --color-tile: light-dark(#e3e1ea, #35343a);
+  --color-line: light-dark(#e3e1ea, #35343a);
+  /* Material 3's navigation bar (surfaceContainer), its indicator (secondaryContainer) and Today's search box (surfaceContainerHigh). */
+  --color-bar: light-dark(#efedf6, #1f1f25);
+  --color-indicator: light-dark(#e4e0f9, #474459);
+  --color-on-indicator: light-dark(#1b192c, #e4e0f9);
+  --color-search: light-dark(#e9e7f0, #2a292f);
+  --color-outline: light-dark(#787680, #928f9a);
+  --color-on-surface: light-dark(#1b1b21, #e4e1e9);
+  --color-on-surface-variant: light-dark(#47464f, #c9c5d0);
+
+  --color-primary: light-dark(#5546d6, #c6bfff);
+  --color-on-primary: light-dark(#ffffff, #2a1c9e);
+  --color-primary-soft: light-dark(#e4e0ff, #3f31be);
+  --color-on-primary-soft: light-dark(#170d63, #e4e0ff);
+  --color-error: light-dark(#c62e3a, #ffb3b0);
+  --color-on-error: light-dark(#ffffff, #410006);
+
+  --color-accent-0: light-dark(#6c5ce7, #9d92f5);
+  --color-accent-1: light-dark(#e0567a, #f08aa6);
+  --color-accent-2: light-dark(#f08c2e, #ffb46e);
+  --color-accent-3: light-dark(#2ba86a, #6ed3a0);
+  --color-accent-4: light-dark(#1e88e5, #74b7f2);
+  --color-accent-5: light-dark(#00a3a3, #5ed0d0);
+  --color-accent-6: light-dark(#8e6e53, #c3a285);
+  --color-accent-7: light-dark(#5e6472, #a1a8b8);
+
+  --radius-card: 22px;
+  --radius-tile: 12px;
+  --shadow-float: 0 1px 2px light-dark(#1b1b2114, #0006), 0 12px 32px light-dark(#2a1c9e1f, #0009);
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme='LIGHT'] {
+  color-scheme: light;
+}
+:root[data-theme='DARK'] {
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-canvas font-sans text-[16px] leading-normal text-on-surface md:text-[15px];
+    overflow: hidden;
+    overscroll-behavior: none;
+    font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  summary,
+  [role='button'] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-primary) 28%, transparent);
+  }
+}
+
+@layer components {
+  .field {
+    @apply block min-h-11 w-full rounded-tile border border-transparent bg-card px-3.5 py-2 text-on-surface placeholder:text-on-surface-variant/70 hover:bg-card-hover;
+  }
+  .field:focus {
+    @apply border-primary bg-raised outline-none;
+  }
+
+  /* A wash of one accent behind text in that accent, darkened until it's readable. */
+  .pill {
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium;
+    --tone: var(--color-on-surface-variant);
+    background: color-mix(in srgb, var(--tone) 16%, transparent);
+    color: color-mix(in srgb, var(--tone) 58%, var(--color-on-surface));
+  }
+
+  .scroll {
+    /* Holds the hidden inputs of switches, which would otherwise make the whole window scroll. */
+    position: relative;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-tile) transparent;
+  }
+
+  /* The keyboard needs the room more than the tabs do. */
+  @media (pointer: coarse) {
+    .shell:has(main :is(textarea, input:not([type='checkbox'], [type='radio'])):focus) .tabs {
+      display: none;
+    }
+  }
+
+  /* Every overlay is a native dialog, so Escape and focus work without help. */
+  .overlay {
+    @apply max-h-none max-w-none bg-raised p-0 text-on-surface shadow-float;
+  }
+  .overlay::backdrop {
+    background: light-dark(#1b1b2152, #000000a3);
+    animation: appear 160ms;
+  }
+  .overlay-dialog {
+    @apply m-auto w-[min(27rem,calc(100vw-2rem))] rounded-[28px];
+    animation: settle 180ms var(--ease-settle);
+  }
+  .overlay-palette {
+    @apply mx-auto mt-[min(14vh,8rem)] mb-auto w-[min(40rem,calc(100vw-1.5rem))] overflow-hidden rounded-card;
+    animation: settle 140ms var(--ease-settle);
+  }
+  .overlay-menu {
+    @apply m-0 max-h-[80vh] min-w-52 overflow-y-auto rounded-2xl p-1.5;
+    animation: appear 90ms;
+  }
+  .overlay-menu::backdrop {
+    background: transparent;
+  }
+  .overlay-drawer {
+    @apply mt-0 mr-0 mb-0 ml-auto h-dvh w-[min(27rem,100vw)] rounded-l-[28px];
+    animation: from-right 220ms var(--ease-settle);
+  }
+  .overlay-sheet {
+    @apply mx-0 mt-auto mb-0 max-h-[92dvh] w-full rounded-t-[28px];
+    animation: from-below 240ms var(--ease-settle);
+  }
+  .overlay-viewer {
+    @apply m-0 h-dvh w-screen bg-black/90;
+    animation: appear 140ms;
+  }
+
+  /* Finishing something closes its ring. */
+  .ring-value {
+    transition: stroke-dashoffset 420ms var(--ease-settle);
+  }
+
+  /* A block's textarea grows with its text: a hidden copy of the text sets the height. */
+  .grow-text {
+    display: grid;
+  }
+  .grow-text > textarea,
+  .grow-text::after {
+    grid-area: 1 / 1;
+    font: inherit;
+    letter-spacing: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 0;
+    min-width: 0;
+  }
+  .grow-text::after {
+    content: attr(data-text) ' ';
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .grow-text > textarea {
+    resize: none;
+    overflow: hidden;
+    background: transparent;
+    color: inherit;
+    outline: none;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes from-right {
+  from {
+    transform: translateX(40%);
+    opacity: 0;
+  }
+}
+@keyframes from-below {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

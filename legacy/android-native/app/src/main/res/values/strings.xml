@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Onespace</string>
+    <string name="channel_countdowns">Countdown reminders</string>
+    <string name="channel_countdowns_desc">Alerts before the events you are counting down to</string>
+    <string name="channel_upkeep">Home upkeep</string>
+    <string name="channel_upkeep_desc">Reminders when home maintenance is due</string>
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_reminders_desc">Alerts for reminders and project tasks at their due time</string>
+    <string name="widget_countdowns_desc">Your upcoming countdowns and the days left</string>
+    <string name="widget_reminders_desc">Reminders due today. Tap the circle to check one off</string>
+    <string name="widget_quick_desc">Jot a note or add a reminder in one tap</string>
+    <string name="widget_countdowns">Countdowns</string>
+    <string name="widget_reminders">Today\'s reminders</string>
+    <string name="widget_quick">Quick capture</string>
+    <string name="tile_note">New note</string>
+    <string name="tile_reminder">New reminder</string>
+    <string name="shortcut_note">New note</string>
+    <string name="shortcut_note_long">New note in Inbox</string>
+    <string name="shortcut_reminder">New reminder</string>
+    <string name="shortcut_reminder_long">New reminder for today</string>
+    <string name="shortcut_countdowns">Countdowns</string>
+    <string name="share_label">Save to Onespace</string>
+</resources>

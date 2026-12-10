@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new_note" android:enabled="true" android:icon="@drawable/ic_shortcut_note"
+        android:shortcutShortLabel="@string/shortcut_note" android:shortcutLongLabel="@string/shortcut_note_long">
+        <intent android:action="app.onespace.OPEN.newnote" android:targetPackage="app.onespace" android:targetClass="app.onespace.MainActivity">
+            <extra android:name="destination" android:value="newnote" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="new_reminder" android:enabled="true" android:icon="@drawable/ic_shortcut_reminder"
+        android:shortcutShortLabel="@string/shortcut_reminder" android:shortcutLongLabel="@string/shortcut_reminder_long">
+        <intent android:action="app.onespace.OPEN.newreminder" android:targetPackage="app.onespace" android:targetClass="app.onespace.MainActivity">
+            <extra android:name="destination" android:value="newreminder" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="countdowns" android:enabled="true" android:icon="@drawable/ic_shortcut_countdowns"
+        android:shortcutShortLabel="@string/shortcut_countdowns" android:shortcutLongLabel="@string/shortcut_countdowns">
+        <intent android:action="app.onespace.OPEN.countdowns" android:targetPackage="app.onespace" android:targetClass="app.onespace.MainActivity">
+            <extra android:name="destination" android:value="countdowns" />
+        </intent>
+    </shortcut>
+</shortcuts>
