@@ -184,6 +184,34 @@ describe('typing in a note', () => {
   });
 });
 
+describe('erasing text with the pen', () => {
+  it('cuts letters, drops lines left empty, and takes one undo step with the ink', () => {
+    type(0, 'Hello world');
+    note.insert(at(0).id, 'BULLET', 'Gone');
+    note.insert(at(1).id, 'TOGGLE', 'Fold');
+    note.setItems([{ id: 'box', kind: 'TEXT', x: 0, y: 0, w: 100, h: 0, text: 'ab', file: '' }, { id: 'full', kind: 'TEXT', x: 0, y: 0, w: 100, h: 0, text: 'x', file: '' }]);
+    note.setStrokes([{ id: '1', tool: 'PEN', color: 1, width: 2, points: [0, 0, 1] }]);
+    note.eraseText(new Map());
+    const before = shape();
+    expect(before).toEqual(['PARAGRAPH:0:Hello world', 'BULLET:0:Gone', 'BULLET:0:Fold']);
+    note.undo();
+    note.redo();
+    note.setStrokes([]);
+    note.eraseText(new Map([[at(0).id, [[6, 7], [0, 1], [7, 11]]], [at(1).id, [[0, 4]]], [at(2).id, [[0, 4]]], ['box', [[0, 1]]], ['full', [[0, 1]]]]));
+    expect(shape()).toEqual(['PARAGRAPH:0:ello ', 'BULLET:0:']);
+    expect(isToggle(at(1))).toBe(true);
+    expect(note.get().items!.map((i) => i.text)).toEqual(['b']);
+    note.undo();
+    expect([shape(), note.get().strokes!.length, note.get().items!.length]).toEqual([before, 1, 2]);
+  });
+
+  it('leaves an empty line when everything is erased', () => {
+    type(0, 'All');
+    note.eraseText(new Map([[at(0).id, [[0, 3]]]]));
+    expect(shape()).toEqual(['PARAGRAPH:0:']);
+  });
+});
+
 describe('handwriting and pictures', () => {
   const stroke = (y: number) => ({ id: '9007199254740993', tool: 'PEN' as const, color: 0xff1d1d24, width: 2.6, points: [10, y, 0.5, 20, y, 0.5] });
 

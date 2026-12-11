@@ -4,8 +4,19 @@ import { fromDateInput, startOfDay } from '../../data/dates';
 import { messageOf } from '../messageOf';
 import { useDebounced, useNow, useSession } from '../session';
 import { report, run, show } from '../ui/host';
-import { Button, Drawer, IconButton } from '../ui/overlays';
+import { Icon } from '../ui/Icon';
+import { Button, Drawer } from '../ui/overlays';
 import { Choices, rowClass } from '../ui/parts';
+
+/** Deep enough for white text in any weather. Nights are the darkest. */
+function sky(w: Weather | null): string {
+  const [from, to] =
+    !w || !w.isDay ? ['#14203f', '#33457c']
+    : w.code >= 51 ? ['#22344c', '#46607d']
+    : w.code >= 2 ? ['#24385f', '#48659a']
+    : ['#173a78', '#2f68b8'];
+  return `linear-gradient(135deg, ${from}, ${to})`;
+}
 
 const degrees = (value: number) => `${Math.round(value)}°`;
 
@@ -18,14 +29,15 @@ export function WeatherCard({ onChange }: { onChange: () => void }) {
   const key = place && JSON.stringify(place);
   const [weather, setWeather] = useState<Weather | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   const load = useCallback(
-    async (show: (w: Weather) => void) => {
+    async (show: (w: Weather) => void, force = false) => {
       const at = key && (JSON.parse(key) as WeatherPlace);
       if (!at) return;
       const saved = await savedWeather(platform.files, at, fahrenheit);
       if (saved) show(saved);
-      if (!saved || !isFresh(saved)) show(await fetchWeather(platform.files, at, fahrenheit));
+      if (force || !saved || !isFresh(saved)) show(await fetchWeather(platform.files, at, fahrenheit));
     },
     [platform, key, fahrenheit],
   );
@@ -52,8 +64,8 @@ export function WeatherCard({ onChange }: { onChange: () => void }) {
   const choose = () => show((close) => <WeatherChoices close={close} onChange={onChange} />);
   if (!place) {
     return (
-      <div className="flex items-center gap-3 rounded-card bg-card py-4 pr-3 pl-5">
-        <p className="min-w-0 flex-1 text-on-surface-variant">Choose a city to see its weather here.</p>
+      <div className="flex items-center gap-3 rounded-3xl py-4 pr-4 pl-5 text-white" style={{ background: sky(null) }}>
+        <p className="min-w-0 flex-1">Choose a city to see its weather here.</p>
         <Button kind="soft" onClick={choose}>Choose a city</Button>
       </div>
     );
@@ -61,46 +73,56 @@ export function WeatherCard({ onChange }: { onChange: () => void }) {
   const shown = weather?.place === placeLabel(place) && weather.fahrenheit === fahrenheit ? weather : null;
   const [text, emoji] = describeWeather(shown?.code ?? -1, shown?.isDay);
   const today = startOfDay(now);
-  const days = (shown?.days ?? []).filter((d) => (fromDateInput(d.date) ?? 0) >= today).slice(0, 5);
+  const days = (shown?.days ?? []).filter((d) => (fromDateInput(d.date) ?? 0) >= today);
+  const current = days.find((d) => fromDateInput(d.date) === today);
+  const next = days.filter((d) => d !== current).slice(0, 5);
+  const reload = () => {
+    setLoading(true);
+    load((w) => {
+      setWeather(w);
+      setProblem(null);
+    }, true)
+      .catch((error: unknown) => setProblem(messageOf(error)))
+      .finally(() => setLoading(false));
+  };
   return (
-    <div className="rounded-card bg-card px-5 py-4">
-      <div className="flex items-center gap-4">
-        {shown ? (
-          <>
-            <span aria-hidden className="text-[40px] leading-none">{emoji}</span>
-            <span className="text-[34px] leading-none font-semibold tracking-tight">{degrees(shown.temperature)}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{text}</span>
-              <span className="block truncate text-sm text-on-surface-variant">Feels like {degrees(shown.feelsLike)}</span>
-            </span>
-          </>
-        ) : (
-          <span role="status" className="flex-1 py-2 text-on-surface-variant">{problem ?? 'Getting the weather…'}</span>
-        )}
-        <IconButton icon="settings" label="Weather settings" onClick={choose} className="-mr-2" />
+    <div className="rounded-3xl px-5 py-4 text-white" style={{ background: sky(shown) }}>
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={choose} title="Weather settings" className="-ml-1 flex min-h-8 min-w-0 flex-1 items-center gap-1 rounded-full text-left text-sm font-semibold focus-visible:outline-white">
+          <Icon name="place" size={16} />
+          <span className="truncate">{placeLabel(place)}</span>
+        </button>
+        <button type="button" aria-label="Refresh weather" title="Refresh weather" disabled={loading} onClick={reload} className="-mr-2 grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/15 focus-visible:outline-white">
+          <Icon name="refresh" size={18} className={loading ? 'animate-spin' : ''} />
+        </button>
       </div>
-      {days.length > 0 && (
-        <ol aria-label="Next days" className="mt-4 grid grid-cols-5 text-center text-sm">
-          {days.map((d) => {
-            const at = fromDateInput(d.date)!;
-            return (
-              <li key={d.date}>
-                <span className="block text-on-surface-variant">{at === today ? 'Today' : new Date(at).toLocaleDateString(undefined, { weekday: 'short' })}</span>
-                <span role="img" aria-label={describeWeather(d.code)[0]} className="my-1 block text-xl">{describeWeather(d.code)[1]}</span>
-                <span className="block font-medium">{degrees(d.high)}</span>
-                <span className="block text-on-surface-variant">{degrees(d.low)}</span>
-                {d.rainChance !== null && d.rainChance >= 20 && <span className="block text-[13px] text-on-surface-variant">{d.rainChance}% rain</span>}
-              </li>
-            );
-          })}
+      {shown ? (
+        <div className="mt-1 flex items-center gap-4">
+          <span aria-hidden className="text-[44px] leading-none">{emoji}</span>
+          <span className="text-[52px] leading-[60px] font-light">{degrees(shown.temperature)}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{text}</span>
+            <span className="block text-[13px] leading-[18px] text-white/90">
+              {current && `H ${degrees(current.high)}  L ${degrees(current.low)} · `}Feels {degrees(shown.feelsLike)}
+            </span>
+            {current?.rainChance ? <span className="block text-[13px] leading-[18px] text-white/90">{current.rainChance}% chance of rain</span> : null}
+          </span>
+        </div>
+      ) : (
+        <p role="status" className="py-3 text-white/90">{problem ?? 'Getting the forecast…'}</p>
+      )}
+      {next.length > 0 && (
+        <ol aria-label="Next days" className="mt-2.5 flex justify-between text-center">
+          {next.map((d) => (
+            <li key={d.date}>
+              <span className="block text-xs font-medium text-white/90">{new Date(fromDateInput(d.date)!).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+              <span role="img" aria-label={describeWeather(d.code)[0]} className="my-0.5 block text-xl leading-7">{describeWeather(d.code)[1]}</span>
+              <span className="block text-xs font-medium">{degrees(d.high)} {degrees(d.low)}</span>
+            </li>
+          ))}
         </ol>
       )}
-      {shown && (
-        <p className="mt-3 text-[13px] text-on-surface-variant">
-          {shown.place}
-          {problem ? `. ${problem}` : ' · Open-Meteo'}
-        </p>
-      )}
+      {shown && problem && <p className="mt-1.5 text-xs text-white/85">{problem}</p>}
     </div>
   );
 }

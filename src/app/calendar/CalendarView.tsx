@@ -2,51 +2,46 @@ import { useMemo } from 'react';
 import { occursOn } from '../../data/calendars';
 import { occurrences } from '../../data/countdowns';
 import { addDays, addMonths, dayOf, daysBetween, formatDay, formatMonth, formatTime, fromDateInput, gridStart, startOfDay, toDateInput } from '../../data/dates';
-import type { Countdown, Project, Reminder } from '../../data/model';
+import type { Countdown, Project } from '../../data/model';
 import { projectTitle } from '../../data/projects';
 import type { Snapshot } from '../../data/store';
 import type { DeviceEvent } from '../../platform';
 import { dueTask, type DueTask } from '../../data/upkeep';
 import { CountdownCard, newCountdown } from '../countdowns/CountdownsView';
 import { useLayout } from '../layout';
-import { newReminder, ReminderRow } from '../reminders/reminderParts';
 import { go, hrefFor } from '../router';
 import { useData, useNow, useSession } from '../session';
 import { contextMenu, menuButton, type MenuEntry } from '../ui/host';
 import { Button, IconButton } from '../ui/overlays';
 import { accent, Bar, Body, Empty, rowClass, Section, Tile } from '../ui/parts';
 import { STATUS_COLORS, TaskRow } from '../upkeep/UpkeepView';
-import { chooseCalendars, ConnectCalendars, EventRow, newEvent, useDeviceEvents } from './deviceEvents';
+import { addEvent, chooseCalendars, ConnectCalendars, EventRow, useDeviceEvents } from './deviceEvents';
 
 interface Day {
   events: DeviceEvent[];
-  reminders: Reminder[];
   countdowns: Countdown[];
   projects: Project[];
   upkeep: DueTask[];
 }
-const NOTHING: Day = { events: [], reminders: [], countdowns: [], projects: [], upkeep: [] };
+const NOTHING: Day = { events: [], countdowns: [], projects: [], upkeep: [] };
 
-/** What falls on each day of a stretch: the phone's events, dated to-dos, countdowns, project targets and upkeep. */
+/** What falls on each day of a stretch: the phone's events, countdowns, project targets and upkeep. Reminders have their own view. */
 function daysFrom(data: Snapshot, events: readonly DeviceEvent[], from: number, to: number, now: number): Map<number, Day> {
   const days = new Map<number, Day>();
   const on = (at: number): Day => {
     const key = startOfDay(at);
-    const day = days.get(key) ?? { events: [], reminders: [], countdowns: [], projects: [], upkeep: [] };
+    const day = days.get(key) ?? { events: [], countdowns: [], projects: [], upkeep: [] };
     days.set(key, day);
     return day;
   };
   const inside = (at: number | null): at is number => at !== null && at >= from && at < to;
   if (events.length > 0) for (let at = from; at < to; at = addDays(at, 1)) events.filter((e) => occursOn(e, at)).forEach((e) => on(at).events.push(e));
-  for (const r of data.reminders) if (r.parentId === null && inside(r.dueAt)) on(r.dueAt).reminders.push(r);
   for (const c of data.countdowns) for (const at of occurrences(c, from, to)) on(at).countdowns.push(c);
   for (const p of data.projects) if (p.status !== 'DONE' && inside(p.targetDate)) on(p.targetDate).projects.push(p);
   for (const t of data.upkeep_tasks) {
     const due = dueTask(t, data.assets.find((a) => a.id === t.assetId) ?? null, now);
     if (inside(due.due)) on(due.due).upkeep.push(due);
   }
-  // Whole-day things first, then by time.
-  for (const day of days.values()) day.reminders.sort((a, b) => Number(a.hasTime) - Number(b.hasTime) || a.dueAt! - b.dueAt!);
   return days;
 }
 
@@ -54,18 +49,13 @@ interface Entry {
   key: string;
   text: string;
   color: string;
-  done?: boolean;
 }
 
-const entriesFor = (day: Day, data: Snapshot): Entry[] => [
+const entriesFor = (day: Day): Entry[] => [
   ...day.events.map((e) => ({ key: `${e.id} ${e.begin}`, text: e.allDay ? e.title : `${formatTime(e.begin)} ${e.title}`, color: e.color })),
   ...day.countdowns.map((c) => ({ key: c.id, text: `${c.emoji} ${c.title}`, color: accent(c.colorIndex) })),
   ...day.projects.map((p) => ({ key: p.id, text: `${p.emoji} ${projectTitle(p)}`, color: accent(p.colorIndex) })),
   ...day.upkeep.map((u) => ({ key: u.task.id, text: u.task.title, color: STATUS_COLORS[u.status] })),
-  ...day.reminders.map((r) => ({
-    key: r.id, text: r.hasTime ? `${formatTime(r.dueAt!)} ${r.title}` : r.title, done: r.completedAt !== null,
-    color: accent(data.reminder_lists.find((l) => l.id === r.listId)?.colorIndex ?? data.projects.find((p) => p.id === r.projectId)?.colorIndex ?? 7),
-  })),
 ];
 
 /** The day a calendar address points at, or today. */
@@ -91,8 +81,7 @@ export function CalendarView({ id }: { id: string | null }) {
   const compact = size === 'phone' || !twoPane;
 
   const addMenu = (on: number) => (): MenuEntry[] => [
-    phone.source === 'device' && phone.permission === 'granted' && { label: 'New event', icon: 'calendar', onSelect: () => newEvent(session, on) },
-    { label: 'New reminder', icon: 'bell', onSelect: () => newReminder(session, { dueAt: on }, `Reminder for ${formatDay(on)}`) },
+    { label: 'New event', icon: 'calendar', onSelect: () => addEvent(session, on) },
     { label: 'New countdown', icon: 'hourglass', onSelect: () => newCountdown(on) },
   ];
 
@@ -119,7 +108,7 @@ export function CalendarView({ id }: { id: string | null }) {
       >
         {Array.from({ length: weeks * 7 }, (_, i) => {
           const at = addDays(start, i);
-          const entries = entriesFor(days.get(at) ?? NOTHING, data);
+          const entries = entriesFor(days.get(at) ?? NOTHING);
           const chosen = at === day;
           const number = new Date(at).getDate();
           const faded = new Date(at).getMonth() !== new Date(month).getMonth();
@@ -127,7 +116,7 @@ export function CalendarView({ id }: { id: string | null }) {
             <button
               key={at} type="button" data-day role="gridcell" tabIndex={chosen ? 0 : -1} aria-selected={chosen} aria-current={at === today ? 'date' : undefined}
               aria-label={`${formatDay(at)}, ${entries.length === 0 ? 'nothing' : entries.length === 1 ? '1 thing' : `${entries.length} things`}`}
-              onClick={() => select(at)} onDoubleClick={() => newReminder(session, { dueAt: at }, `Reminder for ${formatDay(at)}`)} onContextMenu={contextMenu(addMenu(at))}
+              onClick={() => select(at)} onDoubleClick={() => addEvent(session, at)} onContextMenu={contextMenu(addMenu(at))}
               className={compact ? 'flex h-12 flex-col items-center rounded-2xl' : `flex min-w-0 flex-col items-stretch gap-0.5 overflow-hidden rounded-2xl p-1.5 text-left ${chosen ? 'bg-primary-soft' : 'bg-card hover:bg-card-hover'}`}
             >
               <span
@@ -144,7 +133,7 @@ export function CalendarView({ id }: { id: string | null }) {
               ) : (
                 <>
                   {entries.slice(0, entries.length > 3 ? 2 : 3).map((e) => (
-                    <span key={e.key} className={`flex items-center gap-1.5 px-1 text-[13px] leading-5 ${e.done ? 'text-on-surface-variant line-through' : ''}`}>
+                    <span key={e.key} className="flex items-center gap-1.5 px-1 text-[13px] leading-5">
                       <span className="size-1.5 shrink-0 rounded-full" style={{ background: e.color }} />
                       <span className="truncate">{e.text}</span>
                     </span>
@@ -207,11 +196,11 @@ export function CalendarView({ id }: { id: string | null }) {
 function Agenda({ day, today, content }: { day: number; today: number; content: Day }) {
   const session = useSession();
   const { twoPane } = useLayout();
-  const { events, reminders, countdowns, projects, upkeep } = content;
+  const { events, countdowns, projects, upkeep } = content;
   const label = day === today ? 'Today' : formatDay(day);
-  if (events.length + reminders.length + countdowns.length + projects.length + upkeep.length === 0) {
+  if (events.length + countdowns.length + projects.length + upkeep.length === 0) {
     return (
-      <Empty icon="calendar" title={`${label} is open`} action={<Button kind="soft" onClick={() => newReminder(session, { dueAt: day }, `Reminder for ${formatDay(day)}`)}>Add a reminder</Button>} />
+      <Empty icon="calendar" title={`${label} is open`} action={<Button kind="soft" onClick={() => addEvent(session, day)}>Add an event</Button>} />
     );
   }
   return (
@@ -222,15 +211,6 @@ function Agenda({ day, today, content }: { day: number; today: number; content: 
           <ul className="-mx-3">
             {events.map((e) => (
               <EventRow key={`${e.id} ${e.begin}`} event={e} />
-            ))}
-          </ul>
-        </Section>
-      )}
-      {reminders.length > 0 && (
-        <Section title="Reminders" count={reminders.length}>
-          <ul className="-mx-3">
-            {reminders.map((r) => (
-              <ReminderRow key={r.id} reminder={r} />
             ))}
           </ul>
         </Section>

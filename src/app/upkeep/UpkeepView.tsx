@@ -4,7 +4,7 @@ import { ASSET_CATEGORIES, INTERVAL_UNITS, LOG_KINDS, newId, type Asset, type As
 import { distanceUnit, formatDistance, formatMoney, moneyInput, parseMoney } from '../../data/region';
 import { remove, update, upsert } from '../../data/store';
 import {
-  CATEGORY_LABELS, completeTask, draftTask, dueText, GENERAL_ID, intervalLabel, itemLine, LOG_COLORS, LOG_LABELS, quickTasks, saveLog, STATUS_LABELS, upkeepItems,
+  CATEGORY_LABELS, completeTask, countdownText, draftTask, dueDateText, GENERAL_ID, intervalLabel, itemLine, LOG_COLORS, LOG_LABELS, quickTasks, saveLog, upkeepItems,
   type DueStatus, type DueTask, type UpkeepItem,
 } from '../../data/upkeep';
 import { askForAlerts } from '../alerts';
@@ -175,6 +175,8 @@ function LogForm({ log, asset, close }: { log: UpkeepLog | null; asset: Asset | 
   );
 }
 
+export const newRepair = (): void => show((close) => <LogForm log={null} asset={null} close={close} />);
+
 /** For tasks tracked by mileage, finishing one asks for the reading. */
 function ReadingForm({ task, asset, close }: { task: UpkeepTask; asset: Asset; close: () => void }) {
   const { store } = useSession();
@@ -261,7 +263,7 @@ export function TaskRow({ due, where = false }: { due: DueTask; where?: boolean 
   const session = useSession();
   const { task, asset, status } = due;
   const below = useLayout().size === 'phone' || where;
-  const pill = <Pill color={STATUS_COLORS[status]}>{dueText(due)}</Pill>;
+  const pill = <Pill color={STATUS_COLORS[status]}>{countdownText(due)}</Pill>;
   const menu = () => taskMenu(session, due);
   return (
     <li className={rowClass()} onContextMenu={contextMenu(menu)}>
@@ -272,7 +274,7 @@ export function TaskRow({ due, where = false }: { due: DueTask; where?: boolean 
       </button>
       <button type="button" className="min-w-0 flex-1 rounded-lg text-left" onClick={() => show((close) => <TaskForm task={task} asset={asset} close={close} />)}>
         <span className="block font-medium [overflow-wrap:anywhere]">{task.title}</span>
-        <span className="block text-sm text-on-surface-variant">{where ? (asset?.name ?? 'Around the house') : intervalLabel(task)}</span>
+        <span className="block text-sm text-on-surface-variant">{dueDateText(due)} · {where ? (asset?.name ?? 'Around the house') : intervalLabel(task)}</span>
         {below && <span className="mt-1 block">{pill}</span>}
       </button>
       {!below && pill}
@@ -337,16 +339,29 @@ export function UpkeepView({ id }: { id: string | null }) {
             ) : (
               <Section title="Items" count={items.length} action={<TextButton icon="plus" onClick={newAsset}>New item</TextButton>}>
                 <nav aria-label="Items" className="-mx-2">
-                  {items.map((i) => (
+                  {items.map((i) => {
+                    // The most urgent one. The rest are counted, so none is a surprise.
+                    const [next, ...others] = i.tasks;
+                    return (
                     <a key={i.id} href={hrefFor('upkeep', i.id)} aria-current={i === item ? 'page' : undefined} className={rowClass(i === item)} onContextMenu={contextMenu(() => itemMenu(session, i))}>
                       <Tile>{iconFor(i.asset)}</Tile>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{i.name}</span>
                         <span className="block truncate text-sm text-on-surface-variant">{itemLine(i)}</span>
+                        {next && (
+                          <span className="mt-1 block text-sm">
+                            <span className="font-medium">{dueDateText(next)}</span>
+                            <span className="block truncate text-on-surface-variant">
+                              {next.task.title}
+                              {others.length > 0 && `, then ${others.length} more`}
+                            </span>
+                          </span>
+                        )}
                       </span>
-                      {i.status && i.status !== 'LATER' && <Pill color={STATUS_COLORS[i.status]}>{STATUS_LABELS[i.status]}</Pill>}
+                      {next && <Pill color={STATUS_COLORS[next.status]}>{countdownText(next)}</Pill>}
                     </a>
-                  ))}
+                    );
+                  })}
                 </nav>
               </Section>
             )}

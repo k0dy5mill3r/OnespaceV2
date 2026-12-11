@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Platform } from '../platform';
 import { dayFrom } from './calendar/CalendarView';
+import { addEvent } from './calendar/deviceEvents';
 import { newCountdown } from './countdowns/CountdownsView';
 import { setPref, getPrefs, sizeFor, toggleNav, usePrefs, ZOOMS } from './layout';
 import { newNote } from './notes/pageMenus';
@@ -8,7 +9,6 @@ import { newProject, newProjectTask } from './projects/ProjectsView';
 import { newReminder } from './reminders/reminderParts';
 import { getRoute, go, VIEW_IDS, VIEWS, type Route, type View } from './router';
 import type { Session } from './session';
-import { defaultsFor, focusQuickAdd } from './todo/TodoView';
 import { hasOverlay, report } from './ui/host';
 import { newTask } from './upkeep/UpkeepView';
 
@@ -27,12 +27,15 @@ export function create(session: Session, view: View): void {
   const data = session.store.get();
   switch (view) {
     case 'today':
-    case 'todo':
-      if (here.view !== 'todo' || !focusQuickAdd()) newReminder(session, defaultsFor(data, id ?? 'all'), 'New to-do');
+      newReminder(session, { dueAt: dayFrom(null) });
       break;
     case 'calendar':
+      addEvent(session, dayFrom(id));
+      break;
     case 'reminders':
-      newReminder(session, { dueAt: dayFrom(view === 'calendar' ? id : null) }, 'New reminder', (added) => view === 'reminders' && go('reminders', added));
+      // In an open list, it goes there.
+      if (data.reminder_lists.some((l) => l.id === id)) newReminder(session, { listId: id });
+      else newReminder(session, { dueAt: dayFrom(null) }, 'New reminder', (added) => go('reminders', added));
       break;
     case 'projects':
       if (data.projects.some((p) => p.id === id)) newProjectTask(session, id!);
@@ -56,7 +59,7 @@ export const createHere = (session: Session): void => create(session, viewHere(g
 export function createLabel(session: Session, route: Route): string {
   if (route.view === 'projects' && session.store.get().projects.some((p) => p.id === route.id)) return 'New task';
   const view = viewHere(route);
-  return view === 'upkeep' ? 'New task' : view === 'calendar' ? 'New reminder' : VIEWS[view].create;
+  return view === 'upkeep' ? 'New task' : VIEWS[view].create;
 }
 
 // ---------- Keys
@@ -70,7 +73,7 @@ export function shortcutsFor(platform: Platform): [keys: string, what: string][]
   return [
     [key('K'), 'Search and commands'],
     [key('N'), 'New item for the view you are in'],
-    [`${key('1')} to ${key('8')}`, 'Go to a view'],
+    [`${key('1')} to ${key(String(VIEW_IDS.length))}`, 'Go to a view'],
     [key('B'), 'Show or hide the sidebar'],
     [key('I'), 'Show or hide the side panel, on wide windows'],
     [key(','), 'Settings'],

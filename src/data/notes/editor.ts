@@ -68,6 +68,8 @@ export interface NoteEditor {
   insert(id: string | null, type: BlockStyle, text?: string, childPageId?: string): void;
   /** Puts lines of plain text after `id` (null: before everything), reading marks like "- " as a paste would. */
   insertText(id: string | null, text: string): void;
+  /** Deletes parts of the text of lines and text boxes, in one undo step with the handwriting erased along with them. What ends up empty goes too. */
+  eraseText(cuts: ReadonlyMap<string, readonly (readonly [start: number, end: number])[]>): void;
   focusEnd(): void;
   focusNext(id: string, delta: -1 | 1): boolean;
   setStrokes(strokes: readonly Stroke[]): void;
@@ -597,6 +599,26 @@ export async function openNote(store: Store, platform: Platform, pageId: string,
         parsed = parsed.slice(1);
       }
       setBlocks(parsed.length > 0 ? withInserted(blocks, after(index).at, parsed.map((p) => line(p))) : blocks);
+      commit();
+    },
+
+    eraseText(cuts) {
+      const left = (id: string, text: string) => [...(cuts.get(id) ?? [])].sort((a, b) => b[0] - a[0]).reduce((t, [start, end]) => t.slice(0, start) + t.slice(end), text);
+      const blocks = content.blocks.flatMap((b) => {
+        if (!cuts.has(b.id) || !isTextual(b)) return [b];
+        const text = left(b.id, b.text);
+        // A toggle stays for the lines in it.
+        return text.trim() || isToggle(b) ? [{ ...b, text }] : [];
+      });
+      const items = content.items?.flatMap((i) => {
+        if (!cuts.has(i.id) || i.kind !== 'TEXT') return [i];
+        const text = left(i.id, i.text);
+        return text.trim() ? [{ ...i, text }] : [];
+      });
+      const lines = content.blocks.some((b) => cuts.has(b.id));
+      const boxes = content.items?.some((i) => cuts.has(i.id)) ?? false;
+      if (!lines && !boxes) return;
+      edit({ ...(lines ? { blocks: blocks.length > 0 ? kept(blocks) : [newBlock(pageId, 1)] } : {}), ...(boxes && items ? { items } : {}) });
       commit();
     },
 

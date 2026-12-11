@@ -1,32 +1,32 @@
 @import 'tailwindcss';
 
-/* The old Android app's colors (Theme.kt), under our names: card is surfaceContainerLow, tile surfaceContainerHighest,
+/* 1.39.2 as kody sees it: the roles of Theme.kt in Material's blue, under our names: card is surfaceContainerLow, tile surfaceContainerHighest,
    primary-soft primaryContainer. Only line is softer than its outlineVariant, since panes have edges here. */
 /* Static: some of these are only used from code, where Tailwind does not look. */
 @theme static {
   /* 1.39.2 used Material's default type: Roboto on Android, the closest system face elsewhere. */
   --font-sans: Roboto, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 
-  --color-canvas: light-dark(#fbf9ff, #121218);
-  --color-surface: light-dark(#fbf9ff, #121218);
-  --color-card: light-dark(#f5f3fb, #1b1b21);
-  --color-card-hover: light-dark(#e9e7f0, #2a292f);
-  --color-raised: light-dark(#ffffff, #1f1f25);
-  --color-tile: light-dark(#e3e1ea, #35343a);
-  --color-line: light-dark(#e3e1ea, #35343a);
+  --color-canvas: light-dark(#f9f9ff, #111318);
+  --color-surface: light-dark(#f9f9ff, #111318);
+  --color-card: light-dark(#f1f2f9, #191c20);
+  --color-card-hover: light-dark(#e7e8ee, #282a2f);
+  --color-raised: light-dark(#ffffff, #1d2024);
+  --color-tile: light-dark(#e2e2e9, #33353a);
+  --color-line: light-dark(#e2e2e9, #33353a);
   /* Material 3's navigation bar (surfaceContainer), its indicator (secondaryContainer) and Today's search box (surfaceContainerHigh). */
-  --color-bar: light-dark(#efedf6, #1f1f25);
-  --color-indicator: light-dark(#e4e0f9, #474459);
-  --color-on-indicator: light-dark(#1b192c, #e4e0f9);
-  --color-search: light-dark(#e9e7f0, #2a292f);
-  --color-outline: light-dark(#787680, #928f9a);
-  --color-on-surface: light-dark(#1b1b21, #e4e1e9);
-  --color-on-surface-variant: light-dark(#47464f, #c9c5d0);
+  --color-bar: light-dark(#ededf4, #1d2024);
+  --color-indicator: light-dark(#dae2f9, #3e4759);
+  --color-on-indicator: light-dark(#131c2b, #dae2f9);
+  --color-search: light-dark(#e7e8ee, #282a2f);
+  --color-outline: light-dark(#74777f, #8e9099);
+  --color-on-surface: light-dark(#191c20, #e2e2e9);
+  --color-on-surface-variant: light-dark(#44474e, #c4c6d0);
 
-  --color-primary: light-dark(#5546d6, #c6bfff);
-  --color-on-primary: light-dark(#ffffff, #2a1c9e);
-  --color-primary-soft: light-dark(#e4e0ff, #3f31be);
-  --color-on-primary-soft: light-dark(#170d63, #e4e0ff);
+  --color-primary: light-dark(#0b57d0, #a8c7fa);
+  --color-on-primary: light-dark(#ffffff, #062e6f);
+  --color-primary-soft: light-dark(#d3e3fd, #0842a0);
+  --color-on-primary-soft: light-dark(#041e49, #d3e3fd);
   --color-error: light-dark(#c62e3a, #ffb3b0);
   --color-on-error: light-dark(#ffffff, #410006);
 
@@ -41,7 +41,7 @@
 
   --radius-card: 22px;
   --radius-tile: 12px;
-  --shadow-float: 0 1px 2px light-dark(#1b1b2114, #0006), 0 12px 32px light-dark(#2a1c9e1f, #0009);
+  --shadow-float: 0 1px 2px light-dark(#191c2014, #0006), 0 12px 32px light-dark(#062e6f1f, #0009);
   --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

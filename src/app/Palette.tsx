@@ -14,7 +14,7 @@ import { newNotebook } from './notes/pageMenus';
 import { openReminder } from './reminders/reminderParts';
 import { go, VIEW_IDS, VIEWS } from './router';
 import { useData, useDebounced, useSession } from './session';
-import { newList } from './todo/TodoView';
+import { newList } from './reminders/lists';
 import { report, run, show, toast } from './ui/host';
 import { Icon, type IconName } from './ui/Icon';
 import { Modal } from './ui/overlays';
@@ -78,7 +78,7 @@ function Palette({ close }: { close: () => void }) {
     const all: Group[] = [
       ['Notes', notes.map(({ page, line }) => ({ key: page.id, icon: page.icon || icon('note'), title: titleOf(page), detail: line ?? where(page.id), run: () => go('notes', page.id) }))],
       [
-        'To-dos and reminders',
+        'Reminders',
         data.reminders
           .filter((r) => found(r.title, r.notes))
           .sort((a, b) => Number(a.completedAt !== null) - Number(b.completedAt !== null) || b.updatedAt - a.updatedAt)
@@ -87,7 +87,7 @@ function Palette({ close }: { close: () => void }) {
             detail: r.completedAt === null ? (dueLabel(r) ?? undefined) : 'Finished', run: () => openReminder(r.parentId ?? r.id),
           })),
       ],
-      ['Lists', data.reminder_lists.filter((l) => found(l.title)).map((l) => ({ key: l.id, icon: l.emoji || icon('todo'), title: l.title, run: () => go('todo', l.id) }))],
+      ['Lists', data.reminder_lists.filter((l) => found(l.title)).map((l) => ({ key: l.id, icon: l.emoji || icon('todo'), title: l.title, run: () => go('reminders', l.id) }))],
       ['Projects', data.projects.filter((p) => found(p.title, p.description, p.area)).map((p) => ({ key: p.id, icon: p.emoji, title: projectTitle(p), detail: PROJECT_STATUS_LABELS[p.status], run: () => go('projects', p.id) }))],
       ['Countdowns', data.countdowns.filter((c) => found(c.title, c.notes)).map((c) => ({ key: c.id, icon: c.emoji, title: c.title, detail: formatDate(landsOn(c)), run: () => go('countdowns', c.id) }))],
       [
@@ -102,7 +102,7 @@ function Palette({ close }: { close: () => void }) {
       [
         'Add',
         [{
-          key: 'add', icon: icon('plus'), title: `Add “${text}” as a to-do`, detail: 'A day or time in the text becomes its reminder',
+          key: 'add', icon: icon('plus'), title: `Add “${text}” as a reminder`, detail: 'A day or time in the text sets when',
           run: run(async () => {
             const added = await quickAdd(store, text, { listId: store.get().reminder_lists[0]?.id ?? null });
             if (!added) return;

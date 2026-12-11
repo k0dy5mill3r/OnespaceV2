@@ -120,7 +120,7 @@ function Running({ platform, opened: { settings, store, device, sync: syncing, b
         tooltip: 'Onespace',
         items: [
           { id: 'note', label: 'New note', onSelect: fromTray(() => create(latest.current, 'notes')) },
-          { id: 'todo', label: 'New to-do', onSelect: fromTray(() => create(latest.current, 'todo')) },
+          { id: 'reminder', label: 'New reminder', onSelect: fromTray(() => create(latest.current, 'reminders')) },
           {
             id: 'sync', label: 'Sync now',
             background: () => latest.current.sync.isOn() && !latest.current.device.get().paused,

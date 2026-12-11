@@ -13,14 +13,13 @@ import { hrefFor, TAB_GROUPS, useRoute, VIEW_IDS, VIEWS, type Route, type View }
 import { useData, useNow, useSession } from './session';
 import { SettingsView } from './settings/SettingsView';
 import { TodayView } from './today/TodayView';
-import { TodoView } from './todo/TodoView';
 import { contextMenu, type MenuEntry } from './ui/host';
 import { Icon, Mark, type IconName } from './ui/Icon';
 import { IconButton } from './ui/overlays';
 import { UpkeepView } from './upkeep/UpkeepView';
 
 const SCREENS: Record<Route['view'], (props: { id: string | null }) => ReactNode> = {
-  today: TodayView, todo: TodoView, calendar: CalendarView, reminders: RemindersView, projects: ProjectsView, upkeep: UpkeepView, countdowns: CountdownsView, notes: NotesView, settings: SettingsView,
+  today: TodayView, calendar: CalendarView, reminders: RemindersView, projects: ProjectsView, upkeep: UpkeepView, countdowns: CountdownsView, notes: NotesView, settings: SettingsView,
 };
 
 /** Navigation, the open view, and on ultrawide windows the side panel. */
@@ -60,7 +59,7 @@ function useBadges(): Partial<Record<View, number>> {
   const data = useData();
   const now = useNow();
   return {
-    todo: countIn(data, 'today', now),
+    reminders: countIn(data, 'today', now),
     upkeep: upkeepItems(data, now).flatMap((i) => i.tasks).filter((t) => t.status === 'OVERDUE' || t.status === 'TODAY').length,
   };
 }

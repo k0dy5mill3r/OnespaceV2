@@ -104,13 +104,14 @@ async function drawEverything(session: Session) {
     shows(draw(session, 'countdowns', null, width), data.countdowns.filter((c) => !isPast(c, now)).map((c) => c.title));
     shows(draw(session, 'upkeep', null, width), data.assets.map((a) => a.name));
     shows(draw(session, 'notes', null, width), pageTree(data.pages).roots.map(titleOf));
-    shows(draw(session, 'reminders', null, width), data.reminders.filter((r) => r.dueAt !== null && r.completedAt === null && r.parentId === null).map((r) => r.title));
+    // A project's tasks without a date are in the project. Nothing else may go missing.
+    shows(draw(session, 'reminders', null, width), data.reminders.filter((r) => (r.dueAt !== null || !data.projects.some((p) => p.id === r.projectId)) && r.completedAt === null && r.parentId === null).map((r) => r.title));
   }
-  shows(draw(session, 'todo', 'all'), data.reminders.filter((r) => r.completedAt === null && r.parentId === null).map((r) => r.title));
-  for (const p of data.projects) shows(draw(session, 'projects', p.id), [p.title]);
+  shows(draw(session, 'reminders', 'done'), data.reminders.filter((r) => r.completedAt !== null && r.parentId === null).map((r) => r.title));
+  for (const p of data.projects) shows(draw(session, 'projects', p.id), [p.title, ...data.reminders.filter((r) => r.projectId === p.id && r.completedAt === null && r.parentId === null).map((r) => r.title)]);
   for (const a of data.assets) shows(draw(session, 'upkeep', a.id), [a.name]);
   for (const c of data.countdowns) shows(draw(session, 'countdowns', c.id), [c.title]);
-  for (const l of data.reminder_lists) shows(draw(session, 'todo', l.id), [l.title]);
+  for (const l of data.reminder_lists) shows(draw(session, 'reminders', l.id), [l.title, ...data.reminders.filter((r) => r.listId === l.id && r.completedAt === null && r.parentId === null).map((r) => r.title)]);
   for (const r of data.reminders) shows(draw(session, 'reminders', r.id), [r.title]);
   for (const p of data.pages.filter((x) => x.trashedAt === null && x.projectId === null)) shows(draw(session, 'notes', p.id), [titleOf(p)]);
   draw(session, 'notes', 'trash');
@@ -153,6 +154,28 @@ describe('every view', () => {
   it('draws with nothing in it', async () => {
     const platform = await createWebPlatform();
     await drawEverything(await open(platform));
+  });
+
+  it('keeps to-dos without a date in Reminders, and has no To-Do view', async () => {
+    const session = await open(await createWebPlatform());
+    const [list] = session.store.get().reminder_lists;
+    await quickAdd(session.store, 'Buy milk', { listId: list?.id ?? null });
+    for (const width of WIDTHS) {
+      const html = draw(session, 'reminders', null, width);
+      shows(html, ['Buy milk', 'No date']);
+      expect(html).not.toContain('To-Do');
+    }
+  });
+
+  it('leaves reminders out of the calendar', async () => {
+    const session = await open(await createWebPlatform());
+    await quickAdd(session.store, 'Call Sam today');
+    shows(draw(session, 'reminders'), ['Call Sam']);
+    for (const width of WIDTHS) {
+      const html = draw(session, 'calendar', null, width);
+      shows(html, ['Add an event']);
+      expect(html).not.toContain('Call Sam');
+    }
   });
 
   it('lists a favorite notebook once', async () => {

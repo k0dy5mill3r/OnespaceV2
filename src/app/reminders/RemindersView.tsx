@@ -1,24 +1,29 @@
 import { startOfDay } from '../../data/dates';
 import { sectionsFor } from '../../data/reminders';
+import { create } from '../commands';
 import { go } from '../router';
 import { useData, useNow, useSession } from '../session';
 import { menuButton } from '../ui/host';
 import { Button, IconButton } from '../ui/overlays';
 import { Bar, Body, Empty, Panes, Section } from '../ui/parts';
-import { newReminder, QuickAdd, ReminderEditor, reminderMenu, ReminderRow } from './reminderParts';
+import { ListDetail, Lists } from './lists';
+import { QuickAdd, ReminderEditor, reminderMenu, ReminderRow } from './reminderParts';
 
-/** Everything with a date, in the order it comes up. */
+/** Everything with a date, in the order it comes up, then what has none, and the lists. A project's tasks without a date stay in their project. */
 export function RemindersView({ id }: { id: string | null }) {
   const session = useSession();
   const data = useData();
   const now = useNow();
-  const sections = sectionsFor(data, 'scheduled', now);
+  const projects = new Set(data.projects.map((p) => p.id));
+  const undated = data.reminders.filter((r) => r.parentId === null && r.completedAt === null && r.dueAt === null && !projects.has(r.projectId ?? ''));
+  const sections = [...sectionsFor(data, 'scheduled', now), ...(undated.length > 0 ? [{ title: 'No date', items: undated, danger: false }] : [])];
   const open = data.reminders.find((r) => r.id === id);
-  const add = () => newReminder(session, { dueAt: startOfDay(now) }, 'New reminder', (added) => go('reminders', added));
+  const list = id === 'done' || data.reminder_lists.some((l) => l.id === id) ? id : null;
+  const add = () => create(session, 'reminders');
 
   return (
     <Panes
-      open={open !== undefined}
+      open={open !== undefined || list !== null}
       list={
         <>
           <Bar title="Reminders">
@@ -28,7 +33,7 @@ export function RemindersView({ id }: { id: string | null }) {
             <QuickAdd placeholder="Remind me to" defaults={{ dueAt: startOfDay(now), listId: data.reminder_lists[0]?.id ?? null }} />
             {sections.length === 0 && (
               <Empty icon="bell" title="Nothing coming up">
-                Anything with a date shows here, soonest first. Type a day or time above to set one.
+                Reminders show here, soonest first. Type a day or time above to set one.
               </Empty>
             )}
             {sections.map((s) => (
@@ -40,11 +45,14 @@ export function RemindersView({ id }: { id: string | null }) {
                 </ul>
               </Section>
             ))}
+            <Lists selected={list} />
           </Body>
         </>
       }
       detail={
-        open ? (
+        list ? (
+          <ListDetail key={list} id={list} />
+        ) : open ? (
           <>
             <Bar title={open.title || 'Untitled'} onBack={() => go('reminders')}>
               <IconButton icon="more" label="Reminder actions" onClick={menuButton(() => reminderMenu(session, open).filter((e) => !e || e === '-' || e.label !== 'Edit'))} />

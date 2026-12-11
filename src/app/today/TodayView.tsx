@@ -1,50 +1,109 @@
 import { useState, type ReactNode } from 'react';
 import { isPast, landsOn } from '../../data/countdowns';
-import { addDays, formatDay, startOfDay } from '../../data/dates';
-import { isContainer, titleOf } from '../../data/pages';
+import { addDays, daysBetween, formatDateLong, relativeTime, startOfDay } from '../../data/dates';
+import type { Countdown, Page } from '../../data/model';
+import { isContainer, tintOf, titleOf } from '../../data/pages';
 import { sectionsFor } from '../../data/reminders';
-import { decodeToday, encodeToday, greeting, TODAY_SECTIONS, type TodaySection, type TodaySlot } from '../../data/today';
-import { dueTask } from '../../data/upkeep';
-import { ConnectCalendars, EventRow, useDeviceEvents } from '../calendar/deviceEvents';
+import { decodeToday, encodeToday, greeting, summaryLine, TODAY_SECTIONS, type TodaySection, type TodaySlot } from '../../data/today';
+import { dueTask, dueText } from '../../data/upkeep';
+import { addEvent, ConnectCalendars, EventRow, useDeviceEvents } from '../calendar/deviceEvents';
 import { create } from '../commands';
-import { CountdownCard } from '../countdowns/CountdownsView';
-import { menuFor } from '../notes/pageMenus';
+import { countdownMenu, newCountdown } from '../countdowns/CountdownsView';
+import { handwrite, menuFor, newNote } from '../notes/pageMenus';
 import { PageTile } from '../notes/pickers';
+import { newProject } from '../projects/ProjectsView';
 import { ReminderRow } from '../reminders/reminderParts';
-import { useLayout } from '../layout';
-import { go, hrefFor, VIEWS, type View } from '../router';
+import { go, hrefFor, type View } from '../router';
 import { useData, useNow, useSession } from '../session';
 import { contextMenu, report, show } from '../ui/host';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { Button, Drawer, IconButton } from '../ui/overlays';
-import { Bar, Body, Section, TextButton, TextInput } from '../ui/parts';
-import { TaskRow } from '../upkeep/UpkeepView';
+import { accent, Bar, Section, TextInput, Tile } from '../ui/parts';
+import { newRepair, TaskRow } from '../upkeep/UpkeepView';
 import { WeatherCard } from './WeatherCard';
-import type { Page } from '../../data/model';
 
-const QUICK: View[] = ['notes', 'todo', 'countdowns', 'projects', 'upkeep'];
+/** These get the whole width where other sections sit side by side: their cards spread out by themselves. */
+const FULL: readonly TodaySection[] = ['WEATHER', 'QUICK_ACTIONS', 'COUNTDOWNS', 'RECENT_NOTES'];
+/** A list whose rows are each a card of their own. */
+const CARDS = 'space-y-2 [&>li]:rounded-card [&>li]:bg-card [&>li]:px-4 [&>li]:py-3 [&>li]:hover:bg-card-hover';
 
-const PageCards = ({ pages }: { pages: Page[] }) => {
+const More = ({ to, children }: { to: View; children: string }) => (
+  <a href={hrefFor(to)} className="-mr-2 inline-flex min-h-9 shrink-0 items-center gap-0.5 rounded-full pr-1.5 pl-3 text-sm font-semibold text-primary hover:bg-primary/10">
+    {children}
+    <Icon name="right" size={16} />
+  </a>
+);
+
+const MoreBelow = ({ to, count }: { to: View; count: number }) => (
+  <a href={hrefFor(to)} className="mt-1 inline-block rounded-full px-3 py-1.5 text-sm font-semibold text-primary hover:bg-primary/10">{`+${count} more`}</a>
+);
+
+/** One line in a card that says how things stand, and leads to the rest. */
+const Notice = ({ to, icon, color, title, detail }: { to: View; icon: IconName; color: string; title: string; detail?: string }) => (
+  <a href={hrefFor(to)} className="flex items-center gap-3.5 rounded-card bg-card px-4 py-3.5 hover:bg-card-hover">
+    <Tile>
+      <span style={{ color }}>
+        <Icon name={icon} size={22} />
+      </span>
+    </Tile>
+    <span className="min-w-0 flex-1">
+      <span className="block font-semibold">{title}</span>
+      {detail && <span className="block text-sm text-on-surface-variant">{detail}</span>}
+    </span>
+  </a>
+);
+
+const QuickTile = ({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="flex min-w-0 flex-col items-center gap-1 rounded-2xl bg-card px-1 py-3 hover:bg-card-hover">
+    <Icon name={icon} size={24} className="text-primary" />
+    <span className="max-w-full truncate text-xs font-semibold">{label}</span>
+  </button>
+);
+
+function CountdownTile({ countdown: c, days }: { countdown: Countdown; days: number }) {
   const session = useSession();
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
+    <a href={hrefFor('countdowns', c.id)} onContextMenu={contextMenu(() => countdownMenu(session, c))} className="flex min-w-0 items-center gap-2.5 rounded-card bg-card px-3 py-2.5 hover:bg-card-hover">
+      <Tile size={36}>{c.emoji || <Icon name="hourglass" size={18} />}</Tile>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{c.title || 'Untitled'}</span>
+        <span className="block truncate text-[13px] text-on-surface-variant">{days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days`}</span>
+      </span>
+    </a>
+  );
+}
+
+/** Notes as small cards: a row to slide on phones, side by side where there's room. Pinned ones wear their color. */
+function NoteCards({ pages, pinned = false }: { pages: Page[]; pinned?: boolean }) {
+  const session = useSession();
+  const now = useNow();
+  return (
+    <div className="-mx-4 flex gap-3 overflow-x-auto px-4 [scrollbar-width:none] @2xl:mx-0 @2xl:flex-wrap @2xl:px-0">
       {pages.map((p) => (
-        <a key={p.id} href={hrefFor('notes', p.id)} onContextMenu={contextMenu(() => menuFor(session, p))} className="flex items-center gap-3 rounded-card bg-card px-4 py-3 hover:bg-card-hover">
-          <PageTile page={p} />
-          <span className="min-w-0 flex-1 truncate font-medium">{titleOf(p)}</span>
+        <a
+          key={p.id} href={hrefFor('notes', p.id)} onContextMenu={contextMenu(() => menuFor(session, p))}
+          className={`flex h-[120px] w-[156px] shrink-0 flex-col rounded-[20px] p-3.5 ${pinned ? 'hover:brightness-95' : 'bg-card hover:bg-card-hover'}`}
+          style={pinned ? { background: `color-mix(in srgb, ${accent(tintOf(p))} 16%, var(--color-surface))` } : undefined}
+        >
+          <span className="flex items-start justify-between">
+            <PageTile page={p} size={34} />
+            {pinned && <Icon name="pin" size={16} className="text-primary" />}
+          </span>
+          <span className="flex-1" />
+          <span className="line-clamp-2 text-sm leading-[18px] font-semibold [overflow-wrap:anywhere]">{titleOf(p)}</span>
+          <span className="truncate text-xs text-on-surface-variant">{relativeTime(p.updatedAt, now)}</span>
         </a>
       ))}
     </div>
   );
-};
+}
 
-/** The day at a glance. Each section can be hidden or moved. */
+/** The day at a glance, laid out as in 1.39.2. Each section can be hidden or moved. */
 export function TodayView() {
   const session = useSession();
   const { settings } = session;
   const data = useData();
   const now = useNow();
-  const { nav } = useLayout();
   const today = startOfDay(now);
   // Settings aren't watched, so a change made here draws the view again.
   const [, redraw] = useState(0);
@@ -52,107 +111,147 @@ export function TodayView() {
   const schedule = useDeviceEvents(today, addDays(today, 1));
   const slots = decodeToday(settings.get('today_layout')).filter((s) => s.visible);
 
-  const all = (view: View) => <TextButton onClick={() => go(view)}>Show all</TextButton>;
+  const events = schedule.events.filter((e) => e.allDay || e.end > now);
+  const reminders = sectionsFor(data, 'today', now).flatMap((s) => s.items);
+  const countdowns = data.countdowns.filter((c) => !isPast(c, now)).map((c) => ({ c, at: landsOn(c, now) })).sort((a, b) => a.at - b.at).map(({ c, at }) => ({ c, days: daysBetween(now, at) }));
+  const tasks = data.upkeep_tasks.map((t) => dueTask(t, data.assets.find((a) => a.id === t.assetId) ?? null, now)).sort((a, b) => a.due - b.due);
+  const dueTasks = tasks.filter((t) => t.status !== 'LATER');
+  const first = countdowns[0];
+  const summary = summaryLine({
+    events: events.filter((e) => !e.allDay).length, reminders: reminders.length, upkeep: dueTasks, next: first ? { title: first.c.title || 'Untitled', days: first.days } : null,
+  });
+  const customize = () => show((close) => <Customize close={close} onChange={changed} />);
+
   const render = (section: TodaySection): ReactNode => {
     switch (section) {
       case 'WEATHER':
         return <WeatherCard onChange={changed} />;
       case 'QUICK_ACTIONS':
         return (
-          <div className="flex flex-wrap gap-2">
-            {QUICK.map((view) => (
-              <button key={view} type="button" onClick={() => create(session, view)} className="flex min-h-11 items-center gap-2 rounded-full bg-card pr-4 pl-3.5 font-medium hover:bg-card-hover">
-                <Icon name={VIEWS[view].icon} size={18} className="text-on-surface-variant" />
-                {VIEWS[view].create}
-              </button>
-            ))}
+          <div className="grid grid-cols-4 gap-2 @2xl:grid-cols-7">
+            <QuickTile icon="note" label="New note" onClick={() => newNote(session)} />
+            <QuickTile icon="pen" label="Handwrite" onClick={() => handwrite(session)} />
+            <QuickTile icon="bell" label="Reminder" onClick={() => create(session, 'today')} />
+            <QuickTile icon="hourglass" label="Countdown" onClick={() => newCountdown()} />
+            <QuickTile icon="wrench" label="Repair" onClick={newRepair} />
+            <QuickTile icon="hammer" label="Project" onClick={newProject} />
+            <QuickTile icon="calendar" label="Event" onClick={() => addEvent(session, today)} />
           </div>
         );
-      case 'PINNED_NOTES': {
-        const pinned = data.pages.filter((p) => p.isFavorite && p.trashedAt === null).sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
-        return pinned.length > 0 && <Section title="Pinned notes" count={pinned.length}><PageCards pages={pinned} /></Section>;
-      }
-      case 'SCHEDULE': {
+      case 'SCHEDULE':
         if (schedule.source === null || schedule.permission === null) return null;
-        const left = schedule.events.filter((e) => e.allDay || e.end > now);
         return (
-          <Section title="Today's schedule" count={schedule.permission === 'granted' ? left.length : undefined} action={all('calendar')}>
+          <Section title="Today's schedule" action={<More to="calendar">Calendar</More>}>
             <ConnectCalendars {...schedule} />
-            {schedule.permission === 'granted' && left.length === 0 && <p className="text-on-surface-variant">Nothing more on your calendars today.</p>}
-            <ul className="-mx-3">
-              {left.slice(0, 5).map((e) => (
-                <EventRow key={`${e.id} ${e.begin}`} event={e} />
-              ))}
-            </ul>
-            {left.length > 5 && <TextButton onClick={() => go('calendar')}>{`${left.length - 5} more`}</TextButton>}
+            {schedule.permission === 'granted' && events.length === 0 && <Notice to="calendar" icon="calendar" color={accent(4)} title="Nothing else on the calendar today" />}
+            {events.length > 0 && (
+              <ul className={CARDS}>
+                {events.slice(0, 5).map((e) => (
+                  <EventRow key={`${e.id} ${e.begin}`} event={e} />
+                ))}
+              </ul>
+            )}
+            {events.length > 5 && <MoreBelow to="calendar" count={events.length - 5} />}
           </Section>
         );
-      }
-      case 'REMINDERS': {
-        const due = sectionsFor(data, 'today', now).flatMap((s) => s.items);
+      case 'REMINDERS':
         return (
-          <Section title="Reminders" count={due.length} action={all('reminders')}>
-            {due.length === 0 && <p className="text-on-surface-variant">Nothing is due today.</p>}
-            <ul className="-mx-3">
-              {due.slice(0, 6).map((r) => (
-                <ReminderRow key={r.id} reminder={r} where />
-              ))}
-            </ul>
-            {due.length > 6 && <TextButton onClick={() => go('todo', 'today')}>{`${due.length - 6} more`}</TextButton>}
+          <Section title="Reminders" action={<More to="reminders">All</More>}>
+            {reminders.length === 0 ? (
+              <Notice to="reminders" icon="check" color={accent(3)} title="Nothing due today" />
+            ) : (
+              <ul className="rounded-card bg-card p-1.5">
+                {reminders.slice(0, 6).map((r) => (
+                  <ReminderRow key={r.id} reminder={r} where={r.projectId !== null} />
+                ))}
+              </ul>
+            )}
+            {reminders.length > 6 && <MoreBelow to="reminders" count={reminders.length - 6} />}
           </Section>
         );
-      }
-      case 'COUNTDOWNS': {
-        const next = data.countdowns.filter((c) => !isPast(c, now)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || landsOn(a, now) - landsOn(b, now));
+      case 'COUNTDOWNS':
         return (
-          next.length > 0 && (
-            <Section title="Coming up" count={next.length} action={all('countdowns')}>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
-                {next.slice(0, 8).map((c) => (
-                  <CountdownCard key={c.id} countdown={c} />
+          <Section title="Coming up" action={<More to="countdowns">All</More>}>
+            {countdowns.length === 0 ? (
+              <Notice to="countdowns" icon="hourglass" color={accent(0)} title="Add something to look forward to" detail="Birthdays, trips and big days." />
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5 @2xl:grid-cols-3 @4xl:grid-cols-4">
+                {countdowns.slice(0, 8).map(({ c, days }) => (
+                  <CountdownTile key={c.id} countdown={c} days={days} />
                 ))}
               </div>
-            </Section>
-          )
+            )}
+          </Section>
         );
-      }
       case 'UPKEEP': {
-        const due = data.upkeep_tasks.map((t) => dueTask(t, data.assets.find((a) => a.id === t.assetId) ?? null, now)).filter((t) => t.status !== 'LATER').sort((a, b) => a.due - b.due);
+        const next = tasks[0];
         return (
-          due.length > 0 && (
-            <Section title="Upkeep" count={due.length} action={all('upkeep')}>
-              <ul className="-mx-3">
-                {due.slice(0, 4).map((t) => (
+          <Section title="Upkeep" action={<More to="upkeep">All</More>}>
+            {dueTasks.length === 0 ? (
+              <Notice
+                to="upkeep" icon="check" color={accent(3)} title="All caught up"
+                detail={next ? `Next: ${next.task.title}, ${dueText(next).replace(/^D/, 'd')}` : 'Add recurring chores and Onespace will remind you.'}
+              />
+            ) : (
+              <ul className={CARDS}>
+                {dueTasks.slice(0, 4).map((t) => (
                   <TaskRow key={t.task.id} due={t} where />
                 ))}
               </ul>
-            </Section>
-          )
+            )}
+            {dueTasks.length > 4 && <MoreBelow to="upkeep" count={dueTasks.length - 4} />}
+          </Section>
+        );
+      }
+      case 'PINNED_NOTES': {
+        const pinned = data.pages.filter((p) => p.isFavorite && p.trashedAt === null).sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+        return (
+          <Section title="Pinned notes" action={<More to="notes">Notes</More>}>
+            {pinned.length > 0 ? <NoteCards pages={pinned} pinned /> : <Notice to="notes" icon="pin" color="var(--color-primary)" title="Keep your go-to notes here" detail="Add a note to your favorites and it shows here." />}
+          </Section>
         );
       }
       case 'RECENT_NOTES': {
         const recent = data.pages.filter((p) => !isContainer(p) && p.trashedAt === null).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
-        return recent.length > 0 && <Section title="Recent notes" action={all('notes')}><PageCards pages={recent} /></Section>;
+        return recent.length > 0 && <Section title="Recent notes" action={<More to="notes">Notes</More>}><NoteCards pages={recent} /></Section>;
       }
     }
   };
 
+  // Weather can sit above the greeting. Everything else comes after it.
+  const weatherFirst = slots[0]?.section === 'WEATHER';
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <Bar title="Today" searchBox>
-        <IconButton icon="settings" label="Change what Today shows" onClick={() => show((close) => <Customize close={close} onChange={changed} />)} />
-        {nav === 'tabs' && <IconButton icon="gear" label="Settings" onClick={() => go('settings')} />}
+        <IconButton icon="settings" label="Customize Today" onClick={customize} />
+        <IconButton icon="gear" label="Settings" onClick={() => go('settings')} />
       </Bar>
-      <Body>
-        <div>
-          <p className="text-sm font-semibold tracking-[0.1px] text-primary uppercase">{formatDay(now)}</p>
-          <h1 className="text-[36px] leading-[44px] font-semibold tracking-[-0.5px] text-balance">{greeting(now, settings.get('user_name') ?? '')}</h1>
+      <div className="scroll min-h-0 flex-1">
+        <div className="mx-auto max-w-[1160px] px-4 pt-1 pb-12 md:px-6">
+          <div className="@container">
+            <div className={`grid items-center gap-4 ${weatherFirst ? '@3xl:grid-cols-2 @3xl:gap-8' : ''}`}>
+              {weatherFirst && render('WEATHER')}
+              <div className="px-1">
+                <p className="text-sm font-semibold tracking-[0.1px] text-primary uppercase">{formatDateLong(now)}</p>
+                <h1 className="text-[36px] leading-[44px] font-semibold tracking-[-0.5px] text-balance">{greeting(now, settings.get('user_name') ?? '')}</h1>
+                <p className="mt-1 text-on-surface-variant">{summary}</p>
+              </div>
+            </div>
+            <div className="mt-4 grid items-start gap-x-6 gap-y-5 @3xl:grid-flow-dense @3xl:grid-cols-2">
+              {slots.slice(weatherFirst ? 1 : 0).map((s) => {
+                const content = render(s.section);
+                return content ? <div key={s.section} className={`min-w-0 ${FULL.includes(s.section) ? 'col-span-full' : ''}`}>{content}</div> : null;
+              })}
+            </div>
+            <div className="mt-8 flex justify-center">
+              <button type="button" onClick={customize} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-outline px-6 text-sm font-semibold text-primary hover:bg-primary/10">
+                <Icon name="settings" size={18} />
+                Customize Today
+              </button>
+            </div>
+          </div>
         </div>
-        {slots.map((s) => {
-          const content = render(s.section);
-          return content ? <div key={s.section}>{content}</div> : null;
-        })}
-      </Body>
+      </div>
     </div>
   );
 }

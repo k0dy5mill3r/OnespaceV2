@@ -1,4 +1,4 @@
-import { addDays, addMonths, addYears, daysBetween } from './dates';
+import { addDays, addMonths, addYears, daysBetween, formatDate } from './dates';
 import { newId, type Asset, type AssetCategory, type IntervalUnit, type LogKind, type UpkeepLog, type UpkeepTask } from './model';
 import { distanceUnit, formatDistance } from './region';
 import { remove, upsert, type Snapshot, type Store } from './store';
@@ -90,6 +90,16 @@ export function dueText(t: DueTask): string {
   const left = t.distanceLeft;
   const distance = left < 0 ? `${formatDistance(-left)} overdue` : left === 0 ? 'Due now by mileage' : `${formatDistance(left)} to go`;
   return t.byDistance ? distance : `${time}, ${distance}`;
+}
+
+/** "Due Feb 11, 2027", with the distance when the odometer counts too. */
+export const dueDateText = (t: DueTask): string => `Due ${formatDate(t.due)}${t.distanceLeft !== null && !t.byDistance && t.distanceLeft > 0 ? ` or in ${formatDistance(t.distanceLeft)}` : ''}`;
+
+/** What's left, for a badge: "in 62 days", "Due today", "Overdue by 3 days". The distance, when that's what makes it due. */
+export function countdownText({ daysUntil: d, byDistance, distanceLeft: left }: DueTask): string {
+  if (byDistance && left !== null) return left < 0 ? `Overdue by ${formatDistance(-left)}` : left === 0 ? 'Due now' : `in ${formatDistance(left)}`;
+  const days = `${Math.abs(d).toLocaleString()} ${Math.abs(d) === 1 ? 'day' : 'days'}`;
+  return d < 0 ? `Overdue by ${days}` : d === 0 ? 'Due today' : `in ${days}`;
 }
 
 // ---------- Items: a thing with its schedule and history

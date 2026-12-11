@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { occursOn, visibleCalendars } from './calendars';
 import { nextOccurrence, occurrences, remaining } from './countdowns';
-import { addDays, dayOf, daysBetween, gridStart } from './dates';
+import { addDays, dayOf, daysBetween, formatDate, gridStart } from './dates';
 import { easter, holidayDate, roman, upcomingHolidays } from './holidays';
 import type { Asset, Countdown, Project, Reminder, UpkeepTask } from './model';
 import { decodeInk, encodeInk, strokeHits, strokePath } from './notes/ink';
@@ -12,8 +12,8 @@ import { isLate, timelineLabel } from './projects';
 import { distanceUnit, parseMoney } from './region';
 import { countIn, nextRepeat, parseQuickAdd, sectionsFor } from './reminders';
 import { matchesAll } from './search';
-import { decodeToday, encodeToday, greeting } from './today';
-import { distanceLeft, dueTask, intervalLabel, nextDue, upkeepItems } from './upkeep';
+import { decodeToday, encodeToday, greeting, summaryLine } from './today';
+import { countdownText, distanceLeft, draftTask, dueDateText, dueTask, intervalLabel, nextDue, upkeepItems } from './upkeep';
 import { describeWeather, parseForecast, parsePlaces } from './weather';
 
 /** Ported from the Kotlin app's LogicTest, so both apps keep giving the same answers. */
@@ -267,7 +267,7 @@ describe('notes', () => {
 describe('today', () => {
   it('reads saved layouts, old ones included', () => {
     const standard = decodeToday(null);
-    expect(standard.map((s) => s.section).slice(0, 3)).toEqual(['WEATHER', 'QUICK_ACTIONS', 'PINNED_NOTES']);
+    expect(standard.map((s) => s.section)).toEqual(['WEATHER', 'QUICK_ACTIONS', 'SCHEDULE', 'REMINDERS', 'COUNTDOWNS', 'UPKEEP', 'PINNED_NOTES', 'RECENT_NOTES']);
     const custom = [...standard].reverse().map((s) => (s.section === 'UPKEEP' ? { ...s, visible: false } : s));
     expect(decodeToday(encodeToday(custom))).toEqual(custom);
     const old = decodeToday('SCHEDULE,WEATHER,QUICK_ACTIONS,REMINDERS,COUNTDOWNS,!UPKEEP,BOGUS,RECENT_NOTES,SCHEDULE');
@@ -275,6 +275,21 @@ describe('today', () => {
     expect(old.map((s) => s.section).slice(0, 4)).toEqual(['SCHEDULE', 'WEATHER', 'QUICK_ACTIONS', 'PINNED_NOTES']);
     expect(old.filter((s) => !s.visible).map((s) => s.section)).toEqual(['UPKEEP']);
     expect([5, 12, 17, 23].map((h) => greeting(new Date(2026, 11, 8, h).getTime(), h === 5 ? 'Sam' : ''))).toEqual(['Good morning, Sam', 'Good afternoon', 'Good evening', 'Hello']);
+  });
+
+  it('sums up the day in one line', () => {
+    const day = { events: 0, reminders: 0, upkeep: [], next: null };
+    expect(summaryLine(day)).toBe("Everything's in its place.");
+    expect(summaryLine({ ...day, events: 1, reminders: 1, next: { title: 'Christmas', days: 14 } })).toBe('1 event left today · 1 reminder due · Christmas in 14 days');
+    expect(summaryLine({ ...day, reminders: 2, upkeep: [{ status: 'OVERDUE' }, { status: 'SOON' }], next: { title: 'Trip', days: 1 } })).toBe('2 reminders due · 1 upkeep task overdue · Trip is tomorrow');
+    expect(summaryLine({ ...day, upkeep: [{ status: 'SOON' }, { status: 'TODAY' }], next: { title: 'Trip', days: 0 } })).toBe('2 upkeep tasks this week · Trip is today');
+  });
+
+  it('tells when upkeep is due, to the day', () => {
+    const now = dayOf(2026, 12, 11);
+    const at = (due: number) => dueTask({ ...draftTask(null), startAt: due }, null, now);
+    expect(dueDateText(at(dayOf(2027, 2, 11)))).toBe(`Due ${formatDate(dayOf(2027, 2, 11))}`);
+    expect([dayOf(2027, 2, 11), dayOf(2026, 12, 12), now, dayOf(2026, 12, 10), dayOf(2026, 12, 8)].map((d) => countdownText(at(d)))).toEqual(['in 62 days', 'in 1 day', 'Due today', 'Overdue by 1 day', 'Overdue by 3 days']);
   });
 
   it('reads forecasts and places', () => {

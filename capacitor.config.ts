@@ -7,7 +7,7 @@ const config: CapacitorConfig = {
   appName: 'Onespace',
   webDir: 'dist',
   plugins: {
-    LocalNotifications: { smallIcon: 'ic_notification', iconColor: '#5546D6' },
+    LocalNotifications: { smallIcon: 'ic_notification', iconColor: '#0B57D0' },
     CapacitorSQLite: {
       iosDatabaseLocation: 'Library/CapacitorDatabase',
       iosIsEncryption: false,

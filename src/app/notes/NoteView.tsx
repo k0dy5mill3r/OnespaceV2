@@ -3,7 +3,7 @@ import { newId, type BlockType, type Page, type PaperStyle } from '../../data/mo
 import { relativeTime, formatDate } from '../../data/dates';
 import { hiddenIn, isClosed, NOTE_IMAGES, spanOf, styleOf } from '../../data/notes/content';
 import { isTextual, middleOf, numberAt, openNote, type NoteEditor } from '../../data/notes/editor';
-import { boundsOf, HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, INK_COLORS, inkBottom, inkColor, PEN_WIDTHS } from '../../data/notes/ink';
+import { boundsOf, HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, INK_COLORS, inkBottom, inkColor, PEN_WIDTHS, type Stroke } from '../../data/notes/ink';
 import type { NoteItem } from '../../data/notes/items';
 import { normalizeUrl } from '../../data/notes/links';
 import { createPage, editPage, isContainer, pageTree, tintOf, titleOf } from '../../data/pages';
@@ -21,7 +21,7 @@ import { BLOCK_OPTIONS, TEXT_OPTIONS } from './blockStyles';
 import { DEFAULT_TOOLS, InkLayer, type ToolName, type Tools } from './ink';
 import { NoteItems } from './NoteItems';
 import { toTextDialog } from './ToText';
-import { editLook, noteMenu, trash } from './pageMenus';
+import { drawingOpened, editLook, noteMenu, opensDrawing, trash } from './pageMenus';
 import { savePdf } from './pdf';
 import { toMarkdown } from '../../data/export/markdown';
 
@@ -96,7 +96,7 @@ export function NoteView({ page }: { page: Page }) {
               <div className="grow-text flex-1 text-[40px] leading-[48px] font-bold tracking-tight max-md:text-[32px] max-md:leading-10" data-text={value.title || 'Untitled'}>
                 <textarea
                   // oxlint-disable-next-line jsx-a11y/no-autofocus -- a new note, not a dialog
-                  rows={1} aria-label="Title" placeholder="Untitled" value={value.title} autoFocus={!page.title && page.updatedAt > Date.now() - 5000} className="placeholder:text-on-surface-variant/50"
+                  rows={1} aria-label="Title" placeholder="Untitled" value={value.title} autoFocus={!opensDrawing(page.id) && !page.title && page.updatedAt > Date.now() - 5000} className="placeholder:text-on-surface-variant/50"
                   onChange={(e) => set({ title: e.target.value.replaceAll('\n', ' ') })}
                   onKeyDown={(e) => {
                     if (e.key !== 'Enter' && (e.key !== 'ArrowDown' || e.currentTarget.selectionStart < value.title.length)) return;
@@ -176,6 +176,7 @@ const SHOWN = '[data-block]:not([hidden])';
 
 // Kept from note to note.
 let lastTools = DEFAULT_TOOLS;
+const NO_STROKES: readonly Stroke[] = [];
 
 function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; header: (toText: () => void) => ReactNode }) {
   const session = useSession();
@@ -188,7 +189,8 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
   const scroller = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [drawing, setDrawing] = useState(false);
+  const [drawing, setDrawing] = useState(() => opensDrawing(page.id));
+  useEffect(drawingOpened, []);
   const [tools, setToolsState] = useState(lastTools);
   const [finger, setFinger] = useState(settings.get('finger_drawing') ?? true);
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -508,7 +510,7 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
         {strokes === null && <p className="mx-auto max-w-[792px] rounded-2xl bg-card px-4 py-3 text-on-surface-variant">This note has handwriting this version can't show. It's kept as it is.</p>}
         <div
           ref={sheet} data-sheet className={`relative mx-auto w-full max-w-[840px] pt-3 ${drawing ? 'cursor-crosshair select-none [&_textarea]:pointer-events-none' : ''}`}
-          style={{ ...PAPER[page.paper], minHeight: `calc(${bottom}px + 45vh)`, touchAction: drawing && finger ? 'none' : undefined }}
+          style={{ ...PAPER[page.paper], minHeight: `calc(${bottom}px + 45vh)`, touchAction: drawing && finger ? 'none' : 'pan-x pan-y' }}
         >
           <div
             ref={list} tabIndex={-1} aria-label={picking ? `${pickedLines.length} lines selected: Delete removes them, Ctrl+C copies them` : undefined}
@@ -528,7 +530,7 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
           {/* Clicking below the writing goes on from its end. */}
           <div className="h-60 cursor-text" onClick={() => !drawing && continueAtEnd()} />
           {items && <NoteItems editor={editor} items={items} locked={drawing} onPutInText={putInText} />}
-          <InkLayer page={sheet} scroller={scroller} editor={editor} strokes={strokes ?? []} tools={tools} active={drawing} finger={finger} dark={dark} selected={selected} setSelected={setSelected} />
+          <InkLayer page={sheet} scroller={scroller} editor={editor} strokes={strokes ?? NO_STROKES} tools={tools} active={drawing} finger={finger} dark={dark} selected={selected} setSelected={setSelected} />
           {/* Lets the page scroll sideways to things placed beyond its edge. */}
           <span aria-hidden className="pointer-events-none absolute top-0 left-0 h-px" style={{ width: right }} />
         </div>

@@ -25,7 +25,7 @@ const PRIORITY_MARKS: Record<Priority, string> = { NONE: '', LOW: '!', MEDIUM: '
 export function toggleDone({ store }: Session, r: Reminder): void {
   if (r.completedAt !== null) return void uncompleteReminder(store, r).catch(report);
   completeReminder(store, r).then(({ undo, movedTo }) => {
-    toast(movedTo === null ? `Done: ${r.title || 'to-do'}` : `Done. Next on ${dueLabel({ dueAt: movedTo, hasTime: false })?.toLowerCase()}`, undo);
+    toast(movedTo === null ? `Done: ${r.title || 'reminder'}` : `Done. Next on ${dueLabel({ dueAt: movedTo, hasTime: false })?.toLowerCase()}`, undo);
   }, report);
 }
 
@@ -77,7 +77,7 @@ export function ReminderRow({ reminder: r, onOpen, selected, where = false }: { 
       <Check done={done} color={list ? accent(list.colorIndex) : project ? accent(project.colorIndex) : undefined} label={`${r.title || 'Untitled'}, done`} onClick={() => toggleDone(session, r)} />
       <div className="min-w-0 flex-1">
       <button type="button" onClick={onOpen ?? (() => openReminder(r.id))} className="-my-2.5 block w-full rounded-lg py-2.5 text-left">
-        <span className={`block [overflow-wrap:anywhere] ${done ? 'text-on-surface-variant line-through' : ''}`}>
+        <span className={`block font-medium [overflow-wrap:anywhere] ${done ? 'text-on-surface-variant line-through' : ''}`}>
           {r.priority !== 'NONE' && <span className="mr-1.5 font-bold text-error" aria-label={`${PRIORITY_LABELS[r.priority]} priority`}>{PRIORITY_MARKS[r.priority]}</span>}
           {r.title || 'Untitled'}
         </span>
@@ -124,7 +124,7 @@ function foldSubtasks(id: string, fold: boolean): void {
 }
 
 /** Type and press Enter. Dates, times, !! and #flag are read from the text. */
-export function QuickAdd({ defaults, placeholder = 'Add a to-do' }: { defaults: Partial<Reminder>; placeholder?: string }) {
+export function QuickAdd({ defaults, placeholder }: { defaults: Partial<Reminder>; placeholder: string }) {
   const session = useSession();
   const [text, setText] = useState('');
   const parsed = text.trim() ? parseQuickAdd(text) : null;
@@ -145,7 +145,7 @@ export function QuickAdd({ defaults, placeholder = 'Add a to-do' }: { defaults: 
       <div className="flex items-center gap-3 rounded-2xl bg-card px-3 focus-within:bg-raised focus-within:outline-2 focus-within:outline-primary">
         <Icon name="plus" className="text-on-surface-variant" />
         <input
-          data-quick-add aria-label={placeholder} placeholder={`${placeholder}, like "Call Sam friday at 3pm"`} enterKeyHint="done" value={text}
+          aria-label={placeholder} placeholder={`${placeholder}, like "Call Sam friday at 3pm"`} enterKeyHint="done" value={text}
           onChange={(e) => setText(e.target.value)} className="min-h-12 min-w-0 flex-1 bg-transparent text-ellipsis outline-none placeholder:text-on-surface-variant/80"
         />
         {text.trim() && (
@@ -279,7 +279,7 @@ function ReminderDrawer({ id, close }: { id: string; close: () => void }) {
   if (!reminder) return null;
   return (
     <Drawer
-      title={reminder.dueAt === null ? 'To-do' : 'Reminder'} onClose={close}
+      title={reminder.projectId ? 'Task' : 'Reminder'} onClose={close}
       actions={
         <>
           <Button

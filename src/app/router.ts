@@ -2,9 +2,8 @@ import { useSyncExternalStore } from 'react';
 import type { IconName } from './ui/Icon';
 
 export const VIEWS = {
-  today: { label: 'Today', icon: 'sun', create: 'New to-do' },
-  todo: { label: 'To-Do', icon: 'todo', create: 'New to-do' },
-  calendar: { label: 'Calendar', icon: 'calendar', create: 'New reminder' },
+  today: { label: 'Today', icon: 'sun', create: 'New reminder' },
+  calendar: { label: 'Calendar', icon: 'calendar', create: 'New event' },
   reminders: { label: 'Reminders', icon: 'bell', create: 'New reminder' },
   projects: { label: 'Projects', icon: 'hammer', create: 'New project' },
   upkeep: { label: 'Upkeep', icon: 'wrench', create: 'New upkeep task' },
@@ -15,12 +14,12 @@ export const VIEWS = {
 export type View = keyof typeof VIEWS;
 export const VIEW_IDS = Object.keys(VIEWS) as View[];
 
-/** 1.39.2's phone tabs: Plan holds to-dos, reminders and projects, Calendar holds countdowns. */
+/** 1.39.2's phone tabs: Plan holds reminders and projects, Calendar holds countdowns. */
 export const TAB_GROUPS: Record<'today' | 'notes' | 'calendar' | 'plan' | 'upkeep', View[]> = {
   today: ['today'],
   notes: ['notes'],
   calendar: ['calendar', 'countdowns'],
-  plan: ['todo', 'reminders', 'projects'],
+  plan: ['reminders', 'projects'],
   upkeep: ['upkeep'],
 };
 export const groupOf = (view: Route['view']): View[] | undefined => Object.values(TAB_GROUPS).find((g) => g.includes(view as View));

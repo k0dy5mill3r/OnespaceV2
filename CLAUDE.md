@@ -39,15 +39,22 @@ Not ported: OneNote sign-in (files instead), weather at the current location, wi
 - Window size and position are saved by the window-state plugin, never whether it was hidden. `fit_to_screen` (`lib.rs`) then keeps it clear of the taskbar.
 
 ## Tray (Windows, macOS)
-- `App.tsx` says what's in it, `tauri.ts` builds it: Open Onespace, New note, New to-do, Sync now, Quit. A left click opens the window; the tooltip tells the sync state.
+- `App.tsx` says what's in it, `tauri.ts` builds it: Open Onespace, New note, New reminder, Sync now, Quit. A left click opens the window; the tooltip tells the sync state.
 - Closing the window saves and hides it (`keepRunning`, on by default, in Settings). With that off, closing quits.
 - Quitting saves, hides the window, makes the "when quitting" backup if that's on, then ends. A failed save or backup never keeps it from quitting.
-- New note and New to-do close whatever was open. Sync now stays in the background once syncing is set up, and otherwise opens its settings.
+- New note and New reminder close whatever was open. Sync now stays in the background once syncing is set up, and otherwise opens its settings.
 
 ## Pen and touch (`src/app/notes/ink.tsx`)
-- A pen always writes, also while typing, with its own pressure (0.05 to 1). Its side button and other end erase. Fingers and mice draw only in drawing mode; fingers only with "Draw with finger".
+- A pen always writes, also while typing, from the first contact: its pressure counts from 0.2 to 1, so a touch that reports 0 still shows. There's no threshold to add.
+- Its side button (`buttons` 2) and other end (32) erase exactly as long as they're held: across lifts, from the middle of a line, and never opening a menu. Hovering never erases.
+- Android's WebView keeps a pen that touches with its button held to itself (menu, text selection): the page gets no `pointerdown`. So `MainActivity.java` passes the pen on without its button and sends
+  the window event `spen-barrel` (`detail.pressed`) instead. No browser or unit test shows this: after any change to pen input run `PenButtonTest` on an emulator (Commands).
+- Held, it erases handwriting and typed text (`textEraser.ts`, `eraseText`). Letters only fade until the pen lifts, so the text doesn't close up under it. The eraser tool takes handwriting only.
+- Fingers and mice draw only in drawing mode; fingers only with "Draw with finger".
 - While the pen writes, touches do nothing. The pen takes over from a hand that came first, and touches within half a second of the pen don't draw.
-- Two fingers scroll, and undo what the first one drew or erased. With finger drawing off, the browser scrolls (`touch-action`).
+- Two fingers scroll, and undo what the first one drew or erased; `glide` keeps the page going after them. With finger drawing off, the browser scrolls (`touch-action`).
+- Scrolling must never draw React again or listen with a blocking `wheel` or `touchmove`. Only `touchstart` may block, to hold the page under the pen. Finished strokes are their own
+  composited layer (`will-change`), apart from the line being drawn. Never put `content-visibility` on lines: ink is placed by their measured height.
 
 ## Data rules
 - The database is Room version 12 (`PRAGMA user_version`). There is no JSON state file and no `schemaVersion` field. Keep `user_version` and `room_master_table` valid so the Kotlin app can open our backups.
@@ -58,6 +65,19 @@ Not ported: OneNote sign-in (files instead), weather at the current location, wi
   Changes to a note's PAGE links from outside its editor go through `relink` (`pages.ts`), so an open note reads them.
 - Importers only create pages. Match the Kotlin parsers' output; port their tests along with them.
 - App ids are `app.onespace.next` (mobile) and `app.onespace.desktop`. Don't switch to `app.onespace` without kody's decision: it would install over the Kotlin app, and its data needs a migration first.
+
+## Today and Upkeep
+- Today is 1.39.2's (`TodayScreen.kt`) on every system: search box, weather, greeting with `summaryLine`, seven quick tiles, sections, Customize. It sizes itself by its own width
+  (`@container`): one column on phones, then weather beside the greeting and sections two by two. Cards that spread out by themselves take the whole width (`FULL`).
+- Without a saved layout the order is `STANDARD`; a saved one fills its gaps by the Kotlin app's order (`today.ts`).
+- The Event tile adds to the phone's calendar. Computers only read Google Calendar, so there it opens Google's own form in the browser.
+- The calendar shows events, countdowns, project targets and upkeep, never reminders. New there makes an event (`addEvent`).
+- Upkeep rows always show the due date and the days left (`dueDateText`, `countdownText`), without opening the item.
+
+## Reminders
+- There's no To-Do view. Reminders is the only one for tasks: what has a date, then "No date", then the lists and Finished (`reminders/lists.tsx`, opened by id: `#/reminders/<list or reminder or done>`).
+- A project's tasks stay in Projects, and show in Reminders once they have a date. Every open task must be reachable from one of the two.
+- Tables, backups and sync are unchanged: to-dos are `reminders` rows without `dueAt`. The TODO line in a note is something else and stays.
 
 ## Sync (details in `docs/DATA_COMPAT.md`)
 - No server. Devices swap their whole state through a shared folder (`folder.ts`), Google Drive or OneDrive (`cloud.ts`), or directly (`peer.ts`, port 47600, encrypted with the pairing code; phones only connect, computers also answer).
@@ -94,6 +114,7 @@ Paste the IDs into `src/data/sync/clients.ts`, then build again. They're public,
 - macOS, on a Mac only: `npm run tauri build` → `bundle/macos/Onespace.app` and `bundle/dmg/`. To give it to others it must be signed and notarized
 - `npm run apk` — the Android app as a new revision: `android/app/build/outputs/apk/debug/Onespace-<version>-r<revision>.apk`. It raises `revision` in `package.json`,
   which is also Android's `versionCode`, so never lower it: a phone refuses an older one. Settings shows it
+- With an emulator running, in `android/`: `gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.onespace.next.PenButtonTest`. It uninstalls the app and its data afterwards: never on kody's phone
 - `npm run android` — builds, syncs, opens Android Studio. From a terminal: `npm run mobile:sync`, then `gradlew :app:assembleDebug` in `android/`
   with `JAVA_HOME` set to Android Studio's `jbr` and `ANDROID_HOME` to the SDK. Gradle stays at 9.5: 8.x can't run on Java 25, and 9.6 breaks this Android plugin
   The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A release (`:app:bundleRelease`) needs a signing key, which isn't set up
@@ -107,12 +128,12 @@ Paste the IDs into `src/data/sync/clients.ts`, then build again. They're public,
 - Update this file in the same change when paths, commands or the schema change. Keep it under 150 lines.
 
 ## UI design language (kody's, preserve)
-Colors and shapes are the Kotlin app's (`Theme.kt`, `Common.kt`). Not generic AI look. Section headers: accent bar + title + count + action. Cards: 22px corners, low-contrast surface.
-Icon tiles: neutral rounded squares, no gradients. Color only in pills and progress. Notes: a Notion-style tree, notebooks as one-line rows (48px) with a color bar and an unfold arrow, notes and sub-pages under them; it stays beside an open note. Plain ink text.
+Shapes are the Kotlin app's (`Common.kt`), colors its roles in Material's blue, as it looks on kody's phone; the same on every system. Not generic AI look. Section headers: accent bar + title + count + action. Cards: 22px corners, low-contrast surface.
+Icon tiles: neutral rounded squares, no gradients. Color only in pills, progress, the weather card and pinned notes. Notes: a Notion-style tree, notebooks as one-line rows (48px) with a color bar and an unfold arrow, notes and sub-pages under them; it stays beside an open note. Plain ink text.
 Countdown cards all the same small size. Notes list: favorites and "Jump back in" as cards that slide sideways. Page icons: just the emoji, or a symbol in the page's color, no tile.
 A note is a Notion-style document: a big icon and title on top, no plate, `/` opens the insert grid, with toggles, callouts and sub-pages. A toggle can't close over handwriting beside its lines.
 No inline bold/italic: block styles and colors only. Check all four widths, light and dark:
 under 768 bottom tabs, to 1100 icon rail, to 1440 sidebar + two panes, above that the side panel too.
 Phones copy 1.39.2: Material 3 tabs Today · Notes · Calendar · Plan · Upkeep (`TAB_GROUPS` in `router.ts`), a segmented switch under the bar for
-the views a tab holds (`Bar`), and on Today a "Search everything" box and the way to Settings. Type is Roboto (Segoe UI where it's missing), titles 22px.
+the views a tab holds (`Bar`), and Today's "Search everything" box, which computers have too. Type is Roboto (Segoe UI where it's missing), titles 22px.
 Shortcut hints come from `shortcut()`. Esc closes the top overlay. In a dialog, use `data-autofocus` (React's autoFocus runs too early).

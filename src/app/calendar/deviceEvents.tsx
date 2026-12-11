@@ -179,9 +179,9 @@ export function EventRow({ event: e }: { event: DeviceEvent }) {
     <li className={rowClass()} onContextMenu={contextMenu(menu)}>
       <span aria-hidden className="h-9 w-1 shrink-0 rounded-full" style={{ background: e.color }} />
       <button type="button" onClick={run(() => openEvent(session, e))} className="min-w-0 flex-1 rounded-lg text-left">
-        <span className="block truncate">{e.title || 'Untitled'}</span>
+        <span className="block truncate font-semibold">{e.title || 'Untitled'}</span>
         <span className="block truncate text-sm text-on-surface-variant">
-          {[e.allDay ? 'All day' : e.end > e.begin ? `${formatTime(e.begin)} to ${formatTime(e.end)}` : formatTime(e.begin), e.location].filter(Boolean).join(' · ')}
+          {[e.allDay ? 'All day' : e.end > e.begin ? `${formatTime(e.begin)} – ${formatTime(e.end)}` : formatTime(e.begin), e.location].filter(Boolean).join(' · ')}
         </span>
       </button>
       <IconButton icon="more" label={`Actions for ${e.title || 'this event'}`} onClick={menuButton(menu)} className="-my-1" />
@@ -227,6 +227,16 @@ function EventForm({ day, calendars, close }: { day: number; calendars: DeviceCa
     </Drawer>
   );
 }
+
+/** From anywhere: asks for the phone's calendars first. Computers only read Google Calendar, so its own form opens in the browser. */
+export const addEvent = (session: Session, day: number): void =>
+  run(async () => {
+    const { calendars } = session.platform;
+    if (!calendars) return session.platform.openUrl('https://calendar.google.com/calendar/r/eventedit');
+    if ((await calendars.permission()) !== 'granted' && (await calendars.requestPermission()) !== 'granted') throw new Error("Calendar access is turned off for Onespace in this phone's settings.");
+    changed();
+    newEvent(session, day);
+  })();
 
 export const newEvent = ({ platform }: Session, day: number): void =>
   run(async () => {

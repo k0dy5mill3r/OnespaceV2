@@ -22,6 +22,16 @@ export function openContainer({ store }: Session): Page | undefined {
 export const newNote = (session: Session, parentId = openContainer(session)?.id): void =>
   run(async () => go('notes', await createPage(session.store, { parentId: parentId ?? (await quickNotebook(session.store)) })))();
 
+/** The note that opens ready for handwriting, until it has. */
+let toDraw: string | null = null;
+export const opensDrawing = (id: string): boolean => toDraw === id;
+export const drawingOpened = (): void => void (toDraw = null);
+export const handwrite = (session: Session): void =>
+  run(async () => {
+    toDraw = await createPage(session.store, { parentId: await quickNotebook(session.store) });
+    go('notes', toDraw);
+  })();
+
 // ---------- Name, icon and color
 
 interface Look {

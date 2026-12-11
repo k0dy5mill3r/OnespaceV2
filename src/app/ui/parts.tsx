@@ -86,7 +86,7 @@ interface BarProps {
   onBack?: (() => void) | undefined;
   /** Beside another pane, whose bar already has the way to the rest of the app. */
   inner?: boolean;
-  /** With bottom tabs, a "Search everything" box takes the title's place, as on 1.39.2's Today. */
+  /** A "Search everything" box takes the title's place, as on 1.39.2's Today. */
   searchBox?: boolean;
 }
 
@@ -96,7 +96,7 @@ export function Bar({ title, children, onBack, inner = false, searchBox = false 
   const { search } = useSession();
   const { view } = useRoute();
   const outer = !onBack && !inner;
-  const box = outer && searchBox && nav === 'tabs';
+  const box = outer && searchBox;
   const group = outer && nav === 'tabs' ? groupOf(view) : undefined;
   return (
     <>
