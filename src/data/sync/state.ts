@@ -105,7 +105,7 @@ export async function readPartByHash(db: DatabaseAdapter, hash: string): Promise
 export const partHashes = (tables: Tables): Set<string> => new Set(PART_TABLES.flatMap((p) => [...tables[p].values()].map((r) => String(r.row?.hash ?? ''))).filter(Boolean));
 
 const PHOTO_COLUMNS: [RowTable, column: string, dir: string][] = [
-  ['reminder_photos', 'file', 'reminder_photos'], ['project_photos', 'file', 'project_photos'], ['project_ideas', 'file', 'project_photos'], ['projects', 'iconPhoto', 'project_photos'],
+  ['reminder_photos', 'file', 'reminder_photos'], ['project_photos', 'file', 'project_photos'], ['project_ideas', 'file', 'project_photos'], ['projects', 'iconPhoto', 'project_photos'], ['asset_icons', 'iconPhoto', 'project_photos'],
 ];
 /** A name that can't lead anywhere but into its folder. */
 export const isPhotoName = (name: unknown): name is string => typeof name === 'string' && /^[\w-][\w. -]*$/.test(name);

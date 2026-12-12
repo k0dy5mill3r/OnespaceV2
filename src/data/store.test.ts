@@ -139,6 +139,22 @@ describe('reminders', () => {
     expect(store.get().reminders.find((x) => x.parentId)!.completedAt).toBe(5);
   });
 
+  it('checks off the open subtasks with their reminder, and undoes both', async () => {
+    const r = draftReminder(store, { title: 'Paint' });
+    await saveReminder(store, r);
+    await saveReminder(store, draftReminder(store, { title: 'Sand', parentId: r.id }));
+    await saveReminder(store, draftReminder(store, { title: 'Prime', parentId: r.id, completedAt: 5 }));
+    await saveReminder(store, draftReminder(store, { title: 'Other' }));
+    const before = store.get().reminders;
+    const { undo, movedTo } = await completeReminder(store, r, 1000);
+    expect(movedTo).toBeNull();
+    const by = (title: string) => store.get().reminders.find((x) => x.title === title)!;
+    expect(['Paint', 'Sand', 'Prime', 'Other'].map((t) => by(t).completedAt)).toEqual([1000, 1000, 5, null]);
+    expect(by('Sand').updatedAt).toBe(1000);
+    await undo();
+    expect(store.get().reminders).toEqual(before);
+  });
+
   it('plans alerts for what is still ahead', async () => {
     const tomorrow = addDays(startOfDay(Date.now()), 1);
     await saveReminder(store, draftReminder(store, { title: 'Call', dueAt: tomorrow }));

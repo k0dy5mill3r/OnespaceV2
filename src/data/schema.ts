@@ -42,3 +42,12 @@ export const CREATE_SQL: readonly string[] = [
   "CREATE TABLE IF NOT EXISTS `project_ideas` (`id` TEXT NOT NULL, `projectId` TEXT NOT NULL, `kind` TEXT NOT NULL, `text` TEXT NOT NULL, `url` TEXT, `title` TEXT, `file` TEXT, `aspect` REAL NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
   "CREATE INDEX IF NOT EXISTS `index_project_ideas_projectId` ON `project_ideas` (`projectId`)",
 ];
+
+/**
+ * Onespace's own tables, beside Room's: Room ignores tables it doesn't know, so the Kotlin app still opens our
+ * backups. Created at every open (`trackChanges`), so restored Kotlin backups get them too. Rows sync like Room's.
+ * `asset_icons`: an upkeep item's chosen emoji or photo (`files/project_photos/<iconPhoto>`), keyed by the item's id.
+ */
+export const ONESPACE_SQL: readonly string[] = [
+  "CREATE TABLE IF NOT EXISTS `asset_icons` (`id` TEXT NOT NULL, `emoji` TEXT, `iconPhoto` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`id`) REFERENCES `assets`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+];

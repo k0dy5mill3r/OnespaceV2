@@ -4,39 +4,54 @@ import { EXPENSE_CATEGORIES, newId, PHOTO_KINDS, PROJECT_STATUSES, type Project,
 import { pageTree, titleOf } from '../../data/pages';
 import {
   deleteProject, deleteProjectPhoto, draftProject, ensureNote, EXPENSE_LABELS, isLate, linkNote, PHOTO_LABELS, PROJECT_PHOTOS, PROJECT_STATUS_COLORS, PROJECT_STATUS_LABELS,
-  projectTitle, projectTotals, saveProject, timelineLabel, unlinkNote, writeInProject,
+  projectTitle, projectTotals, saveProject, setProjectIcon, timelineLabel, unlinkNote, writeInProject,
 } from '../../data/projects';
 import { formatMoney, moneyInput, parseMoney } from '../../data/region';
 import { insert, remove, upsert } from '../../data/store';
+import { IconButtonTile, IconTile } from '../iconPicker';
 import { pickNote } from '../notes/pickers';
 import { pickPictures, Picture, viewPicture } from '../pictures';
 import { newReminder, QuickAdd, ReminderRow } from '../reminders/reminderParts';
 import { go, hrefFor } from '../router';
 import { useData, useNow, useSession, type Session } from '../session';
-import { confirm, contextMenu, menuButton, run, show, toast, type MenuEntry } from '../ui/host';
+import { confirm, contextMenu, menuButton, report, run, show, toast, type MenuEntry } from '../ui/host';
 import { Icon } from '../ui/Icon';
 import { Button, Drawer, IconButton } from '../ui/overlays';
-import { accent, Bar, Body, ColorInput, DateInput, EmojiInput, Empty, Field, Form, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile } from '../ui/parts';
+import { accent, Bar, Body, ColorInput, DateInput, Empty, Field, Form, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile } from '../ui/parts';
 
 // ---------- Forms
 
 function ProjectForm({ project, close }: { project: Project | null; close: () => void }) {
-  const { store } = useSession();
+  const { store, platform } = useSession();
   const [p, setP] = useState(() => project ?? draftProject(store));
   const [budget, setBudget] = useState(moneyInput(p.budgetCents));
   const set = (changes: Partial<Project>) => setP((v) => ({ ...v, ...changes }));
   const badBudget = budget.trim() !== '' && parseMoney(budget) === null;
   const ready = p.title.trim() !== '' && !badBudget;
+  const original = project?.iconPhoto ?? null;
+  /** A photo picked here and not saved. */
+  const forget = (file: string | null) => void (file && file !== original && platform.files.remove(`${PROJECT_PHOTOS}/${file}`).catch(report));
   const save = run(async () => {
     await saveProject(store, { ...p, budgetCents: parseMoney(budget), emoji: p.emoji || '🔨' });
+    if (original && original !== p.iconPhoto) await platform.files.remove(`${PROJECT_PHOTOS}/${original}`);
     close();
     go('projects', p.id);
   });
+  const cancel = () => {
+    forget(p.iconPhoto);
+    close();
+  };
   return (
-    <Drawer title={project ? 'Edit project' : 'New project'} onClose={close} actions={<><Button onClick={close}>Cancel</Button><Button kind="filled" disabled={!ready} onClick={save}>{project ? 'Save' : 'Add project'}</Button></>}>
+    <Drawer title={project ? 'Edit project' : 'New project'} onClose={cancel} actions={<><Button onClick={cancel}>Cancel</Button><Button kind="filled" disabled={!ready} onClick={save}>{project ? 'Save' : 'Add project'}</Button></>}>
       <Form>
-        <div className="grid grid-cols-[4rem_1fr] gap-3">
-          <EmojiInput value={p.emoji} onChange={(emoji) => set({ emoji })} />
+        <div className="grid grid-cols-[3.5rem_1fr] items-end gap-3">
+          <IconButtonTile
+            value={p} dir={PROJECT_PHOTOS} label="Choose an icon"
+            onPick={(icon) => {
+              if (icon.iconPhoto !== p.iconPhoto) forget(p.iconPhoto);
+              set(icon);
+            }}
+          />
           <TextInput label="Name" value={p.title} autoFocus={!project} placeholder="Build a deck" onChange={(title) => set({ title })} />
         </div>
         <Pair>
@@ -128,7 +143,7 @@ export function projectMenu({ store, platform }: Session, p: Project): MenuEntry
 }
 
 const ProjectIcon = ({ project: p, size = 40 }: { project: Project; size?: number }) => (
-  <Tile size={size}>{p.iconPhoto ? <Picture path={`${PROJECT_PHOTOS}/${p.iconPhoto}`} className="h-full w-full object-cover" /> : p.emoji}</Tile>
+  <IconTile icon={p} dir={PROJECT_PHOTOS} size={size} />
 );
 
 // ---------- The view
@@ -217,7 +232,7 @@ function ProjectDetail({ project: p }: { project: Project }) {
         <div className="rounded-card bg-card p-5">
           <div className="flex items-center gap-5">
             <Ring size={84} width={7} value={tasks === 0 ? (p.status === 'DONE' ? 1 : 0) : done / tasks} color={accent(p.colorIndex)}>
-              <span className="text-3xl">{p.emoji}</span>
+              <IconButtonTile value={p} dir={PROJECT_PHOTOS} size={52} label="Change icon" onPick={(icon) => void setProjectIcon(store, platform, p, icon).catch(report)} />
             </Ring>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap gap-1.5">

@@ -157,3 +157,9 @@ export async function ensureNote(store: Store, { files }: Platform, project: Pro
   for (const file of moved) await files.remove(`${PROJECT_PHOTOS}/${file}`);
   return id;
 }
+
+/** Gives a project an emoji or a photo, and removes the photo it no longer shows. The emoji stays under a photo, for the Kotlin app. */
+export async function setProjectIcon(store: Store, { files }: Platform, p: Project, icon: { emoji: string; iconPhoto: string | null }): Promise<void> {
+  await writeInProject(store, p.id, [update('projects', p.id, { emoji: icon.emoji || p.emoji, iconPhoto: icon.iconPhoto })]);
+  if (p.iconPhoto && p.iconPhoto !== icon.iconPhoto) await files.remove(`${PROJECT_PHOTOS}/${p.iconPhoto}`);
+}

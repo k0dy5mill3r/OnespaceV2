@@ -10,6 +10,7 @@ import { isContainer, createPage, deleteForever, editPage, movePage, trashPage }
 import { deleteProject, draftProject, ensureNote, saveProject } from '../projects';
 import { deleteList, deleteReminder, quickAdd, saveReminder } from '../reminders';
 import { startStore } from '../startup';
+import { setAssetIcon } from '../upkeep';
 import { remove, upsert, type Store } from '../store';
 import { mergeDevice, readLog, swapVersions } from './engine';
 import { listCopies, makeCopy, putAside, restoreCopy } from './snapshots';
@@ -195,6 +196,24 @@ describe('syncing devices', () => {
     expect(await b.platform.db.query('SELECT title FROM reminders')).toEqual([{ title: 'Buy milk' }]);
     expect(await b.platform.files.list('files/reminder_photos')).toEqual(['p.jpg']);
     expect((await readState(b.platform.db)).replica).not.toBe(name);
+  });
+
+  it('syncs an upkeep item\'s own icon, which goes with the item', async () => {
+    const { a, b } = await pair();
+    const asset = { id: 'f', name: 'Furnace', category: 'HVAC', location: '', brand: '', model: '', serial: '', purchasedAt: null, warrantyUntil: null, notes: '', createdAt: 1, year: null, plate: '', odometer: null, odometerAt: null } as const;
+    await a.store.write([upsert('assets', asset)]);
+    await a.platform.files.write('files/project_photos/i.jpg', new Uint8Array([1]));
+    await setAssetIcon(a.store, a.platform, 'f', { emoji: '🔥', iconPhoto: 'i.jpg' });
+    await syncAll(a, b);
+    expect(b.store.get().asset_icons).toEqual([{ id: 'f', emoji: '🔥', iconPhoto: 'i.jpg' }]);
+    await setAssetIcon(b.store, b.platform, 'f', { emoji: '🌡️', iconPhoto: null });
+    expect(await b.platform.files.list('files/project_photos')).toEqual([]);
+    await syncAll(a, b);
+    await same(a, b);
+    expect(a.store.get().asset_icons).toEqual([{ id: 'f', emoji: '🌡️', iconPhoto: null }]);
+    await a.store.write([remove('assets', 'f')]);
+    await syncAll(a, b);
+    expect([a.store.get().asset_icons, b.store.get().asset_icons]).toEqual([[], []]);
   });
 
   it('starts over when something is edited during the merge', async () => {

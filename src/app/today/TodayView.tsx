@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { isPast, landsOn } from '../../data/countdowns';
 import { addDays, daysBetween, formatDateLong, relativeTime, startOfDay } from '../../data/dates';
 import type { Countdown, Page } from '../../data/model';
-import { isContainer, tintOf, titleOf } from '../../data/pages';
+import { tintOf, titleOf } from '../../data/pages';
 import { sectionsFor } from '../../data/reminders';
 import { decodeToday, encodeToday, greeting, summaryLine, TODAY_SECTIONS, type TodaySection, type TodaySlot } from '../../data/today';
 import { dueTask, dueText } from '../../data/upkeep';
@@ -22,8 +22,6 @@ import { accent, Bar, Section, TextInput, Tile } from '../ui/parts';
 import { newRepair, TaskRow } from '../upkeep/UpkeepView';
 import { WeatherCard } from './WeatherCard';
 
-/** These get the whole width where other sections sit side by side: their cards spread out by themselves. */
-const FULL: readonly TodaySection[] = ['WEATHER', 'QUICK_ACTIONS', 'COUNTDOWNS', 'RECENT_NOTES'];
 /** A list whose rows are each a card of their own. */
 const CARDS = 'space-y-2 [&>li]:rounded-card [&>li]:bg-card [&>li]:px-4 [&>li]:py-3 [&>li]:hover:bg-card-hover';
 
@@ -73,25 +71,23 @@ function CountdownTile({ countdown: c, days }: { countdown: Countdown; days: num
   );
 }
 
-/** Notes as small cards: a row to slide on phones, side by side where there's room. Pinned ones wear their color. */
-function NoteCards({ pages, pinned = false }: { pages: Page[]; pinned?: boolean }) {
+/** Pinned notes as compact cards in their color: a row to slide on phones, side by side where there's room. */
+function PinnedCards({ pages }: { pages: Page[] }) {
   const session = useSession();
   const now = useNow();
   return (
-    <div className="-mx-4 flex gap-3 overflow-x-auto px-4 [scrollbar-width:none] @2xl:mx-0 @2xl:flex-wrap @2xl:px-0">
+    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] @2xl:mx-0 @2xl:flex-wrap @2xl:px-0">
       {pages.map((p) => (
         <a
           key={p.id} href={hrefFor('notes', p.id)} onContextMenu={contextMenu(() => menuFor(session, p))}
-          className={`flex h-[120px] w-[156px] shrink-0 flex-col rounded-[20px] p-3.5 ${pinned ? 'hover:brightness-95' : 'bg-card hover:bg-card-hover'}`}
-          style={pinned ? { background: `color-mix(in srgb, ${accent(tintOf(p))} 16%, var(--color-surface))` } : undefined}
+          className="flex h-14 w-[164px] shrink-0 items-center gap-2.5 rounded-2xl px-2.5 hover:brightness-95"
+          style={{ background: `color-mix(in srgb, ${accent(tintOf(p))} 16%, var(--color-surface))` }}
         >
-          <span className="flex items-start justify-between">
-            <PageTile page={p} size={34} />
-            {pinned && <Icon name="pin" size={16} className="text-primary" />}
+          <PageTile page={p} size={28} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold">{titleOf(p)}</span>
+            <span className="block truncate text-xs text-on-surface-variant">{relativeTime(p.updatedAt, now)}</span>
           </span>
-          <span className="flex-1" />
-          <span className="line-clamp-2 text-sm leading-[18px] font-semibold [overflow-wrap:anywhere]">{titleOf(p)}</span>
-          <span className="truncate text-xs text-on-surface-variant">{relativeTime(p.updatedAt, now)}</span>
         </a>
       ))}
     </div>
@@ -207,13 +203,9 @@ export function TodayView() {
         const pinned = data.pages.filter((p) => p.isFavorite && p.trashedAt === null).sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
         return (
           <Section title="Pinned notes" action={<More to="notes">Notes</More>}>
-            {pinned.length > 0 ? <NoteCards pages={pinned} pinned /> : <Notice to="notes" icon="pin" color="var(--color-primary)" title="Keep your go-to notes here" detail="Add a note to your favorites and it shows here." />}
+            {pinned.length > 0 ? <PinnedCards pages={pinned} /> : <Notice to="notes" icon="pin" color="var(--color-primary)" title="Keep your go-to notes here" detail="Add a note to your favorites and it shows here." />}
           </Section>
         );
-      }
-      case 'RECENT_NOTES': {
-        const recent = data.pages.filter((p) => !isContainer(p) && p.trashedAt === null).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
-        return recent.length > 0 && <Section title="Recent notes" action={<More to="notes">Notes</More>}><NoteCards pages={recent} /></Section>;
       }
     }
   };
@@ -227,7 +219,7 @@ export function TodayView() {
         <IconButton icon="gear" label="Settings" onClick={() => go('settings')} />
       </Bar>
       <div className="scroll min-h-0 flex-1">
-        <div className="mx-auto max-w-[1160px] px-4 pt-1 pb-12 md:px-6">
+        <div className="mx-auto max-w-[808px] px-4 pt-1 pb-12 md:px-6">
           <div className="@container">
             <div className={`grid items-center gap-4 ${weatherFirst ? '@3xl:grid-cols-2 @3xl:gap-8' : ''}`}>
               {weatherFirst && render('WEATHER')}
@@ -237,10 +229,11 @@ export function TodayView() {
                 <p className="mt-1 text-on-surface-variant">{summary}</p>
               </div>
             </div>
-            <div className="mt-4 grid items-start gap-x-6 gap-y-5 @3xl:grid-flow-dense @3xl:grid-cols-2">
+            {/* One column on every system, as on the phone, narrow enough that cards don't stretch. */}
+            <div className="mt-4 flex flex-col gap-5">
               {slots.slice(weatherFirst ? 1 : 0).map((s) => {
                 const content = render(s.section);
-                return content ? <div key={s.section} className={`min-w-0 ${FULL.includes(s.section) ? 'col-span-full' : ''}`}>{content}</div> : null;
+                return content ? <div key={s.section} className="min-w-0">{content}</div> : null;
               })}
             </div>
             <div className="mt-8 flex justify-center">

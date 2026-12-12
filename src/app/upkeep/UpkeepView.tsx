@@ -1,24 +1,29 @@
 import { useState } from 'react';
 import { daysBetween, formatDate, startOfDay } from '../../data/dates';
-import { ASSET_CATEGORIES, INTERVAL_UNITS, LOG_KINDS, newId, type Asset, type AssetCategory, type IntervalUnit, type UpkeepLog, type UpkeepTask } from '../../data/model';
+import { ASSET_CATEGORIES, INTERVAL_UNITS, LOG_KINDS, newId, type Asset, type AssetCategory, type AssetIcon, type IntervalUnit, type UpkeepLog, type UpkeepTask } from '../../data/model';
 import { distanceUnit, formatDistance, formatMoney, moneyInput, parseMoney } from '../../data/region';
 import { remove, update, upsert } from '../../data/store';
 import {
-  CATEGORY_LABELS, completeTask, countdownText, draftTask, dueDateText, GENERAL_ID, intervalLabel, itemLine, LOG_COLORS, LOG_LABELS, quickTasks, saveLog, upkeepItems,
+  ASSET_PHOTOS, CATEGORY_LABELS, completeTask, countdownText, draftTask, dueDateText, GENERAL_ID, intervalLabel, itemLine, LOG_COLORS, LOG_LABELS, quickTasks, saveLog, setAssetIcon, upkeepItems,
   type DueStatus, type DueTask, type UpkeepItem,
 } from '../../data/upkeep';
 import { askForAlerts } from '../alerts';
+import { IconButtonTile, IconTile, type IconChoice } from '../iconPicker';
 import { useLayout } from '../layout';
 import { go, hrefFor } from '../router';
 import { useData, useNow, useSession, type Session } from '../session';
-import { confirm, contextMenu, menuButton, run, show, toast, type MenuEntry } from '../ui/host';
+import { confirm, contextMenu, menuButton, report, run, show, toast, type MenuEntry } from '../ui/host';
 import { Icon, type IconName } from '../ui/Icon';
 import { Button, Drawer, IconButton } from '../ui/overlays';
 import { accent, Bar, Body, Choices, DateInput, Empty, Field, Form, NumberInput, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile, Toggle } from '../ui/parts';
 
 export const STATUS_COLORS: Record<DueStatus, string> = { OVERDUE: 'var(--color-error)', TODAY: accent(2), SOON: accent(2), LATER: accent(3) };
 const ICONS: Record<AssetCategory, string> = { APPLIANCE: '🧺', HVAC: '🌡️', PLUMBING: '🚰', ELECTRICAL: '💡', ROOF_EXTERIOR: '🏠', YARD: '🌳', VEHICLE: '🚗', SAFETY: '🧯', OTHER: '📦' };
-const iconFor = (asset: Asset | null) => (asset ? ICONS[asset.category] : '🏡');
+/** The item's chosen emoji or photo, else its kind's emoji. */
+const iconOf = (icons: readonly AssetIcon[], asset: Asset | null): IconChoice => {
+  const own = asset && icons.find((i) => i.id === asset.id);
+  return { emoji: own?.emoji || (asset ? ICONS[asset.category] : '🏡'), iconPhoto: own?.iconPhoto ?? null };
+};
 const UNITS: Record<IntervalUnit, string> = { DAYS: 'days', WEEKS: 'weeks', MONTHS: 'months', YEARS: 'years' };
 
 // ---------- Forms: these save with a button, since several fields belong together
@@ -42,7 +47,16 @@ const AssetSelect = ({ value, onChange }: { value: string | null; onChange: (id:
 );
 
 function AssetForm({ asset, close }: { asset: Asset | null; close: () => void }) {
-  const { store } = useSession();
+  const { store, platform } = useSession();
+  const saved = store.get().asset_icons.find((i) => i.id === asset?.id) ?? null;
+  // Unset, the icon follows the kind.
+  const [own, setOwn] = useState({ emoji: saved?.emoji ?? null, iconPhoto: saved?.iconPhoto ?? null });
+  /** A photo picked here and not saved. */
+  const forget = (file: string | null) => void (file && file !== saved?.iconPhoto && platform.files.remove(`${ASSET_PHOTOS}/${file}`).catch(report));
+  const cancel = () => {
+    forget(own.iconPhoto);
+    close();
+  };
   const [a, set] = useDraft<Asset>(
     () => asset ?? {
       id: newId(), name: '', category: 'APPLIANCE', location: '', brand: '', model: '', serial: '', purchasedAt: null, warrantyUntil: null, notes: '', createdAt: Date.now(),
@@ -52,13 +66,24 @@ function AssetForm({ asset, close }: { asset: Asset | null; close: () => void })
   const vehicle = a.category === 'VEHICLE';
   const save = run(async () => {
     await store.write([upsert('assets', { ...a, name: a.name.trim(), odometerAt: a.odometer === asset?.odometer ? a.odometerAt : a.odometer === null ? null : Date.now() })]);
+    if (own.emoji !== (saved?.emoji ?? null) || own.iconPhoto !== (saved?.iconPhoto ?? null)) await setAssetIcon(store, platform, a.id, own);
     close();
     go('upkeep', a.id);
   });
   return (
-    <Drawer title={asset ? 'Edit item' : 'New item'} onClose={close} actions={<SaveBar close={close} ready={a.name.trim() !== ''} save={save} label={asset ? 'Save' : 'Add item'} />}>
+    <Drawer title={asset ? 'Edit item' : 'New item'} onClose={cancel} actions={<SaveBar close={cancel} ready={a.name.trim() !== ''} save={save} label={asset ? 'Save' : 'Add item'} />}>
       <Form>
-        <TextInput label="Name" value={a.name} autoFocus={!asset} placeholder="Furnace, dishwasher, truck…" onChange={(name) => set({ name })} />
+        <div className="grid grid-cols-[3.5rem_1fr] items-end gap-3">
+          <IconButtonTile
+            value={{ emoji: own.emoji || ICONS[a.category], iconPhoto: own.iconPhoto }} dir={ASSET_PHOTOS} label="Choose an icon"
+            onPick={(icon) => {
+              if (icon.iconPhoto !== own.iconPhoto) forget(own.iconPhoto);
+              // The kind's own emoji isn't a choice of its own: it follows the kind.
+              setOwn({ emoji: icon.emoji === ICONS[a.category] ? null : icon.emoji, iconPhoto: icon.iconPhoto });
+            }}
+          />
+          <TextInput label="Name" value={a.name} autoFocus={!asset} placeholder="Furnace, dishwasher, truck…" onChange={(name) => set({ name })} />
+        </div>
         <Select label="Kind" value={a.category} options={ASSET_CATEGORIES.map((c) => [c, CATEGORY_LABELS[c]] as const)} onChange={(category) => set({ category })} />
         {!vehicle && <TextInput label="Where it is" value={a.location} onChange={(location) => set({ location })} />}
         <Pair>
@@ -248,9 +273,11 @@ function itemMenu({ store }: Session, item: UpkeepItem): MenuEntry[] {
           onConfirm: async () => {
             const tasks = item.tasks.map((t) => t.task);
             const logs = item.logs;
+            // Its icon goes with it (the photo stays, for undo).
+            const icon = store.get().asset_icons.find((i) => i.id === asset.id);
             await store.write([...tasks.map((t) => remove('upkeep_tasks', t.id)), remove('assets', asset.id)]);
             go('upkeep');
-            toast(`Deleted ${item.name}`, () => store.write([upsert('assets', asset), ...tasks.map((t) => upsert('upkeep_tasks', t)), ...logs.map((l) => upsert('upkeep_logs', l))]));
+            toast(`Deleted ${item.name}`, () => store.write([upsert('assets', asset), ...tasks.map((t) => upsert('upkeep_tasks', t)), ...logs.map((l) => upsert('upkeep_logs', l)), ...(icon ? [upsert('asset_icons', icon)] : [])]));
           },
         }),
     },
@@ -308,6 +335,7 @@ type Scope = 'ALL' | 'HOME' | 'VEHICLES';
 export function UpkeepView({ id }: { id: string | null }) {
   const session = useSession();
   const data = useData();
+  const icons = data.asset_icons;
   const now = useNow();
   const { twoPane } = useLayout();
   const [scope, setScope] = useState<Scope>('ALL');
@@ -344,7 +372,7 @@ export function UpkeepView({ id }: { id: string | null }) {
                     const [next, ...others] = i.tasks;
                     return (
                     <a key={i.id} href={hrefFor('upkeep', i.id)} aria-current={i === item ? 'page' : undefined} className={rowClass(i === item)} onContextMenu={contextMenu(() => itemMenu(session, i))}>
-                      <Tile>{iconFor(i.asset)}</Tile>
+                      <IconTile icon={iconOf(icons, i.asset)} dir={ASSET_PHOTOS} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{i.name}</span>
                         <span className="block truncate text-sm text-on-surface-variant">{itemLine(i)}</span>
@@ -411,6 +439,7 @@ function RecentLogs() {
 
 function ItemDetail({ item }: { item: UpkeepItem }) {
   const session = useSession();
+  const icons = useData().asset_icons;
   const now = useNow();
   const { asset } = item;
   const facts: [IconName, string][] = [];
@@ -424,7 +453,14 @@ function ItemDetail({ item }: { item: UpkeepItem }) {
       </Bar>
       <Body>
         <div className="flex items-center gap-4 rounded-card bg-card p-5">
-          <Tile size={56}>{iconFor(asset)}</Tile>
+          {asset ? (
+            <IconButtonTile
+              value={iconOf(icons, asset)} dir={ASSET_PHOTOS} label="Change icon"
+              onPick={(icon) => void setAssetIcon(session.store, session.platform, asset.id, { emoji: icon.emoji === ICONS[asset.category] ? null : icon.emoji, iconPhoto: icon.iconPhoto }).catch(report)}
+            />
+          ) : (
+            <Tile size={56}>{iconOf(icons, null).emoji}</Tile>
+          )}
           <div className="min-w-0 flex-1">
             <p className="font-medium">{itemLine(item)}</p>
             {facts.map(([icon, text]) => (

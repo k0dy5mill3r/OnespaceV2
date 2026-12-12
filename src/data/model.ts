@@ -77,6 +77,13 @@ export interface Asset {
   odometerAt: number | null;
 }
 
+/** An upkeep item's own icon, in Onespace's table beside Room's. `id` is the asset's. A photo shows over the emoji. */
+export interface AssetIcon {
+  id: string;
+  emoji: string | null;
+  iconPhoto: string | null;
+}
+
 export interface UpkeepTask {
   id: string;
   assetId: string | null;
@@ -213,6 +220,7 @@ export interface Tables {
   project_notes: ProjectNote;
   countdowns: Countdown;
   assets: Asset;
+  asset_icons: AssetIcon;
   upkeep_tasks: UpkeepTask;
   upkeep_logs: UpkeepLog;
 }

@@ -69,6 +69,7 @@ const GROUPS: Partial<Record<RowTable, string[][]>> = {
   projects: [['status', 'completedAt']],
   countdowns: [['targetAt', 'allDay', 'repeat', 'holiday']],
   assets: [['odometer', 'odometerAt']],
+  asset_icons: [['emoji', 'iconPhoto']],
   upkeep_tasks: [['lastDoneAt', 'lastDoneDistance'], ['intervalValue', 'intervalUnit']],
   pages: [['parentId', 'isFolder', 'sortOrder']],
 };
@@ -126,6 +127,7 @@ const LINKS: Partial<Record<RowTable, Link[]>> = {
   project_photos: [{ column: 'projectId', to: 'projects', when: 'whole' }],
   project_notes: [{ column: 'projectId', to: 'projects', when: 'whole' }],
   project_ideas: [{ column: 'projectId', to: 'projects', when: 'whole' }],
+  asset_icons: [{ column: 'id', to: 'assets', when: 'whole' }],
   upkeep_tasks: [{ column: 'assetId', to: 'assets', when: 'clear' }],
   upkeep_logs: [
     { column: 'assetId', to: 'assets', when: 'clear' },

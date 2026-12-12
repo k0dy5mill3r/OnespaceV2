@@ -10,7 +10,7 @@ Not ported: OneNote sign-in (files instead), weather at the current location, wi
 - `src/app/App.tsx` opens the data, alerts and tray, then shows `Shell.tsx` (sidebar, rail, tabs). One folder per section; `today/` opens first, `notes/` holds the editor and ink, `backup/` sync and backups (shown in Settings)
 - `src/app/` helpers: `router.ts` (hash routes, sections), `layout.ts` (widths, saved panel choices, the dragged list width), `session.ts` (`useSession`, `flushAll`),
   `commands.ts` (shortcuts, context-aware New), `Palette.tsx`, `Inspector.tsx` (side panel), `ui/` (parts, dialogs, menus, icons)
-- `src/data/` — shared by every system: `index.ts` (`openData`, at start and after a restore), `schema.ts` (version 12, from Room's `12.json`),
+- `src/data/` — shared by every system: `index.ts` (`openData`, at start and after a restore), `schema.ts` (version 12, from Room's `12.json`; `ONESPACE_SQL`: our own tables),
   `upgrade.ts` (versions 2–11 → 12), `settings.ts` (the Kotlin app's DataStore file), `backup.ts`, `restore.ts`
 - `src/data/store.ts` keeps every table but note contents in memory; `startup.ts` loads it with the Kotlin start-up fixes. One file of rules per feature,
   `notes/editor.ts` (typing, undo, saving), `import/` (OneNote, Markdown, HTML, Evernote, Keep, zips), `export/` (Markdown, Word, PDF; `mirror.ts` keeps a Markdown folder)
@@ -67,24 +67,28 @@ Not ported: OneNote sign-in (files instead), weather at the current location, wi
 - App ids are `app.onespace.next` (mobile) and `app.onespace.desktop`. Don't switch to `app.onespace` without kody's decision: it would install over the Kotlin app, and its data needs a migration first.
 
 ## Today and Upkeep
-- Today is 1.39.2's (`TodayScreen.kt`) on every system: search box, weather, greeting with `summaryLine`, seven quick tiles, sections, Customize. It sizes itself by its own width
-  (`@container`): one column on phones, then weather beside the greeting and sections two by two. Cards that spread out by themselves take the whole width (`FULL`).
+- Today is 1.39.2's (`TodayScreen.kt`) on every system: search box, weather, greeting with `summaryLine`, seven quick tiles, sections, Customize.
 - Without a saved layout the order is `STANDARD`; a saved one fills its gaps by the Kotlin app's order (`today.ts`).
 - The Event tile adds to the phone's calendar. Computers only read Google Calendar, so there it opens Google's own form in the browser.
 - The calendar shows events, countdowns, project targets and upkeep, never reminders. New there makes an event (`addEvent`).
 - Upkeep rows always show the due date and the days left (`dueDateText`, `countdownText`), without opening the item.
+- Upkeep items and projects take an emoji or a photo (`iconPicker.tsx`, from their form or by clicking the icon). Photos are cut to 256px and kept in `files/project_photos`;
+  an item's choice is in `asset_icons` (`setAssetIcon`), a project's in its `emoji`/`iconPhoto` (`setProjectIcon`). Each removes the photo it replaces.
+- Today is one column on every system, as on the phone (808px at most). Recent notes is gone; `encodeToday` saves it hidden so the Kotlin app doesn't add it back.
+  Pinned notes are compact 56px cards. Notes' "Jump back in" shows the 2 latest as compact rows.
 
 ## Reminders
 - There's no To-Do view. Reminders is the only one for tasks: what has a date, then "No date", then the lists and Finished (`reminders/lists.tsx`, opened by id: `#/reminders/<list or reminder or done>`).
 - A project's tasks stay in Projects, and show in Reminders once they have a date. Every open task must be reachable from one of the two.
 - Tables, backups and sync are unchanged: to-dos are `reminders` rows without `dueAt`. The TODO line in a note is something else and stays.
+- Checking off a reminder checks off its open subtasks too, in one write (`completeReminder`); undo brings both back. A repeating one moves on and its subtasks start over.
 
 ## Sync (details in `docs/DATA_COMPAT.md`)
 - No server. Devices swap their whole state through a shared folder (`folder.ts`), Google Drive or OneDrive (`cloud.ts`), or directly (`peer.ts`, port 47600, encrypted with the pairing code; phones only connect, computers also answer).
 - Flow: `service.ts` starts a round at start, 5 seconds after the last edit (10 with a cloud), every minute, when the app is shown or focused, and when it's hidden with edits unsent → a transport brings the other state → `mergeDevice` (`engine.ts`) reads both, `mergeTables` decides, a safety copy is made, and one transaction saves it. An edit in between starts it over.
 - Versions are counted per device, so a slow clock can't undo newer work. The clock only decides between edits made apart. Deletions stay as tombstones for good.
 - Ink and placed items sync by hash, apart from their page, and are joined stroke by stroke. Photos never change once named.
-- Triggers see every write, so features need no sync code. A new table or column goes into `schema.ts` and, for a table, `ROW_TABLES`, parents first.
+- Triggers see every write, so features need no sync code. A new table goes into `ONESPACE_SQL` (never change Room's) and `ROW_TABLES`, parents first.
 - `merge.ts` must give the same answer on both devices: no clock, no chance, no "local" side. An edit beats a deletion; a value that loses goes into `sync_log`.
 - Every merge makes a safety copy first. Anything that replaces or copies the whole database runs inside `sync.exclusively`, and `onRestored()` right after it, never inside.
 - After a restore the device gets a new name in versions and syncing pauses until the person starts it again.

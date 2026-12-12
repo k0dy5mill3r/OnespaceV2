@@ -1,7 +1,11 @@
+import type { Platform } from '../platform';
 import { addDays, addMonths, addYears, daysBetween, formatDate } from './dates';
 import { newId, type Asset, type AssetCategory, type IntervalUnit, type LogKind, type UpkeepLog, type UpkeepTask } from './model';
 import { distanceUnit, formatDistance } from './region';
 import { remove, upsert, type Snapshot, type Store } from './store';
+
+/** Item photos lie with the projects' (`PROJECT_PHOTOS`): that folder is in every backup and sync, the Kotlin app's included. */
+export const ASSET_PHOTOS = 'files/project_photos';
 
 export const CATEGORY_LABELS: Record<AssetCategory, string> = {
   APPLIANCE: 'Appliance', HVAC: 'Heating & cooling', PLUMBING: 'Plumbing', ELECTRICAL: 'Electrical', ROOF_EXTERIOR: 'Roof & exterior',
@@ -221,4 +225,12 @@ export async function completeTask(store: Store, task: UpkeepTask, mileage: numb
     ...withReading(store, task.assetId, mileage, doneAt),
   ]);
   return () => store.write([remove('upkeep_logs', log.id), upsert('upkeep_tasks', task), ...(asset ? [upsert('assets', asset)] : [])]);
+}
+
+/** Sets an upkeep item's own emoji or photo (kept in `files/project_photos`), or with neither goes back to its kind's emoji. */
+export async function setAssetIcon(store: Store, { files }: Platform, assetId: string, icon: { emoji: string | null; iconPhoto: string | null }): Promise<void> {
+  const old = store.get().asset_icons.find((i) => i.id === assetId);
+  const emoji = icon.emoji || null;
+  await store.write([emoji === null && icon.iconPhoto === null ? remove('asset_icons', assetId) : upsert('asset_icons', { id: assetId, emoji, iconPhoto: icon.iconPhoto })]);
+  if (old?.iconPhoto && old.iconPhoto !== icon.iconPhoto) await files.remove(`${ASSET_PHOTOS}/${old.iconPhoto}`);
 }

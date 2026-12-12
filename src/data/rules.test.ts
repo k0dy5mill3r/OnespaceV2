@@ -267,7 +267,8 @@ describe('notes', () => {
 describe('today', () => {
   it('reads saved layouts, old ones included', () => {
     const standard = decodeToday(null);
-    expect(standard.map((s) => s.section)).toEqual(['WEATHER', 'QUICK_ACTIONS', 'SCHEDULE', 'REMINDERS', 'COUNTDOWNS', 'UPKEEP', 'PINNED_NOTES', 'RECENT_NOTES']);
+    expect(standard.map((s) => s.section)).toEqual(['WEATHER', 'QUICK_ACTIONS', 'SCHEDULE', 'REMINDERS', 'COUNTDOWNS', 'UPKEEP', 'PINNED_NOTES']);
+    expect(encodeToday(standard)).toMatch(/,!RECENT_NOTES$/);
     const custom = [...standard].reverse().map((s) => (s.section === 'UPKEEP' ? { ...s, visible: false } : s));
     expect(decodeToday(encodeToday(custom))).toEqual(custom);
     const old = decodeToday('SCHEDULE,WEATHER,QUICK_ACTIONS,REMINDERS,COUNTDOWNS,!UPKEEP,BOGUS,RECENT_NOTES,SCHEDULE');

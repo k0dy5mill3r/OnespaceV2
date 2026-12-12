@@ -7,7 +7,6 @@ export const TODAY_SECTIONS = {
   REMINDERS: ['Reminders', 'Due today or overdue'],
   COUNTDOWNS: ['Coming up', 'Your next countdowns'],
   UPKEEP: ['Upkeep', 'Home and car chores due soon'],
-  RECENT_NOTES: ['Recent notes', 'What you wrote lately'],
 } as const satisfies Record<string, readonly [label: string, detail: string]>;
 export type TodaySection = keyof typeof TODAY_SECTIONS;
 export interface TodaySlot {
@@ -18,10 +17,10 @@ export interface TodaySlot {
 /** The Kotlin app's order, by which both apps place what a saved layout doesn't name. */
 const ORDER = Object.keys(TODAY_SECTIONS) as TodaySection[];
 /** For someone who never changed it: the day first, then notes. */
-const STANDARD: TodaySection[] = ['WEATHER', 'QUICK_ACTIONS', 'SCHEDULE', 'REMINDERS', 'COUNTDOWNS', 'UPKEEP', 'PINNED_NOTES', 'RECENT_NOTES'];
+const STANDARD: TodaySection[] = ['WEATHER', 'QUICK_ACTIONS', 'SCHEDULE', 'REMINDERS', 'COUNTDOWNS', 'UPKEEP', 'PINNED_NOTES'];
 
-/** Saved as "WEATHER,!QUICK_ACTIONS,…", where "!" hides one. */
-export const encodeToday = (slots: readonly TodaySlot[]): string => slots.map((s) => (s.visible ? '' : '!') + s.section).join(',');
+/** Saved as "WEATHER,!QUICK_ACTIONS,…", where "!" hides one. Recent notes is gone, so it's saved hidden: the Kotlin app would add it back shown. */
+export const encodeToday = (slots: readonly TodaySlot[]): string => [...slots.map((s) => (s.visible ? '' : '!') + s.section), '!RECENT_NOTES'].join(',');
 
 /** Unknown names are skipped. Sections a later version added show up after the one they follow by default. */
 export function decodeToday(saved: string | null): TodaySlot[] {

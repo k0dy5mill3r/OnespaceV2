@@ -29,6 +29,10 @@ stored by name. Money is whole cents. `sortOrder` is REAL.
 | `project_notes` | (projectId → projects CASCADE, pageId) PK, linkedAt |
 | `project_ideas` | id PK, projectId → projects CASCADE, kind, text, url?, title?, file?, aspect REAL, createdAt |
 
+Onespace's own table, not Room's (`ONESPACE_SQL` in `schema.ts`, made by `trackChanges` at every open; Room ignores it, so the Kotlin app still opens our backups and restoring
+one of its backups gets the table empty): `asset_icons` | id PK → assets CASCADE, emoji?, iconPhoto? — an upkeep item's own emoji or photo, in `files/project_photos/`.
+It syncs like Room's tables. Never add columns to Room's tables: Room compares them when the Kotlin app migrates.
+
 Indices: pages(parentId, folderId, updatedAt), blocks(pageId, childPageId), upkeep_tasks(assetId),
 upkeep_logs(assetId, taskId, doneAt), reminders(listId, projectId, dueAt, completedAt, parentId), reminder_photos(reminderId),
 project_expenses/photos/ideas(projectId), project_notes(pageId). One column each, named `index_<table>_<column>`.

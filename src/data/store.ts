@@ -36,7 +36,8 @@ const QUERIES: Record<TableName, { sql: string; booleans?: string[]; cascade?: T
   project_photos: { sql: 'SELECT * FROM project_photos ORDER BY takenAt DESC' },
   project_notes: { sql: 'SELECT * FROM project_notes ORDER BY linkedAt DESC' },
   countdowns: { sql: 'SELECT * FROM countdowns ORDER BY targetAt', booleans: ['allDay', 'pinned'] },
-  assets: { sql: 'SELECT * FROM assets ORDER BY name COLLATE NOCASE', cascade: ['upkeep_tasks', 'upkeep_logs'] },
+  assets: { sql: 'SELECT * FROM assets ORDER BY name COLLATE NOCASE', cascade: ['asset_icons', 'upkeep_tasks', 'upkeep_logs'] },
+  asset_icons: { sql: 'SELECT * FROM asset_icons' },
   upkeep_tasks: { sql: 'SELECT * FROM upkeep_tasks', booleans: ['remind'], cascade: ['upkeep_logs'] },
   upkeep_logs: { sql: 'SELECT * FROM upkeep_logs ORDER BY doneAt DESC' },
 };

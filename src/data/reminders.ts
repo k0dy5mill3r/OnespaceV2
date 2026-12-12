@@ -241,12 +241,15 @@ export const saveReminder = (store: Store, r: Reminder): Promise<void> =>
     }),
   ]);
 
-/** Marks a reminder done, or moves a repeating one to its next date, which is returned as `movedTo`. */
+/** Marks a reminder and its open subtasks done, or moves a repeating one to its next date, which is returned as `movedTo`. */
 export async function completeReminder(store: Store, r: Reminder, now = Date.now()): Promise<{ undo: Undo; movedTo: number | null }> {
-  const subtasks = subtasksOf(store.get().reminders, r.id).filter((s) => s.completedAt !== null);
+  const all = subtasksOf(store.get().reminders, r.id);
+  const once = r.repeat === 'NONE' || r.dueAt === null;
+  // Done once, the open subtasks are done too. Repeating, the finished ones start over.
+  const subtasks = all.filter((s) => (s.completedAt === null) === once);
   const undo = () => store.write([r, ...subtasks].map((row) => upsert('reminders', row)));
   if (r.repeat === 'NONE' || r.dueAt === null) {
-    await store.write([update('reminders', r.id, { completedAt: now, updatedAt: now })]);
+    await store.write([r, ...subtasks].map((row) => update('reminders', row.id, { completedAt: now, updatedAt: now })));
     return { undo, movedTo: null };
   }
   let next = nextRepeat(startOfDay(r.dueAt), r.repeat);

@@ -1,10 +1,11 @@
 import type { DatabaseAdapter, SqlStatement } from '../../platform';
-import { CREATE_SQL } from '../schema';
+import { CREATE_SQL, ONESPACE_SQL } from '../schema';
 
 /**
  * Remembers what changed on this device, for syncing. Three extra tables sit beside the Kotlin app's, which Room
  * ignores, and triggers fill them, so every change is seen no matter which code made it. The triggers use only
  * SQL that old Android versions know, because the Kotlin app runs them too after restoring one of our backups.
+ * Onespace's own tables (`ONESPACE_SQL`) are made here first, at every open.
  *
  * `sync_rows` has one line per row that ever changed or came from another device:
  * - `stamp`: when it last changed. Always later than the version it replaced, even if the clock went back.
@@ -17,7 +18,7 @@ import { CREATE_SQL } from '../schema';
 /** Parents come before what points at them. */
 export const ROW_TABLES = [
   'pages', 'blocks', 'reminder_lists', 'projects', 'reminders', 'reminder_photos', 'project_expenses', 'project_photos', 'project_notes',
-  'project_ideas', 'countdowns', 'assets', 'upkeep_tasks', 'upkeep_logs',
+  'project_ideas', 'countdowns', 'assets', 'asset_icons', 'upkeep_tasks', 'upkeep_logs',
 ] as const;
 export type RowTable = (typeof ROW_TABLES)[number];
 export const PART_TABLES = ['ink', 'items'] as const;
@@ -27,7 +28,7 @@ export type SyncTable = RowTable | PartTable;
 /** Every column but the two that sync apart. */
 export const COLUMNS = Object.fromEntries(
   ROW_TABLES.map((table) => {
-    const sql = CREATE_SQL.find((s) => s.includes(`EXISTS \`${table}\` (`))!;
+    const sql = [...CREATE_SQL, ...ONESPACE_SQL].find((s) => s.includes(`EXISTS \`${table}\` (`))!;
     const columns = [...sql.matchAll(/[(,]\s*`(\w+)` (?:TEXT|INTEGER|REAL)/g)].map((m) => m[1]!);
     return [table, table === 'pages' ? columns.filter((c) => c !== 'ink' && c !== 'items') : columns];
   }),
@@ -85,7 +86,7 @@ export const newReplica = (): string => crypto.randomUUID().replaceAll('-', '').
 
 /** Starts tracking. Safe to repeat: run after every open. */
 export async function trackChanges(db: DatabaseAdapter): Promise<void> {
-  const sql = [...SYNC_TABLES_SQL, ...ROW_TABLES.flatMap(triggersFor)];
+  const sql = [...ONESPACE_SQL, ...SYNC_TABLES_SQL, ...ROW_TABLES.flatMap(triggersFor)];
   await db.write([
     ...sql.map((s) => ({ sql: s })),
     { sql: "INSERT INTO sync_state (key, value) SELECT 'seq', '0' WHERE NOT EXISTS (SELECT 1 FROM sync_state WHERE key = 'seq')" },

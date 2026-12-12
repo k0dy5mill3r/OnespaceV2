@@ -123,7 +123,7 @@ export async function neededPhotos({ db }: Platform): Promise<Set<string>> {
     for (const { file } of await db.query<{ file: string | null }>(sql)) if (isPhotoName(file)) out.add(`${dir}/${file}`);
   };
   await add('reminder_photos', 'SELECT file FROM reminder_photos');
-  await add('project_photos', 'SELECT file FROM project_photos UNION SELECT file FROM project_ideas UNION SELECT iconPhoto FROM projects');
+  await add('project_photos', 'SELECT file FROM project_photos UNION SELECT file FROM project_ideas UNION SELECT iconPhoto FROM projects UNION SELECT iconPhoto FROM asset_icons');
   await add('note_images', "SELECT text AS file FROM blocks WHERE type = 'IMAGE'");
   for (const { items } of await db.query<{ items: string }>("SELECT items FROM pages WHERE length(items) BETWEEN 1 AND 500000 AND instr(items, 'IMAGE') > 0")) {
     for (const file of imageFilesIn(items)) if (isPhotoName(file)) out.add(`${NOTE_IMAGES.split('/')[1]}/${file}`);

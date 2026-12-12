@@ -15,7 +15,7 @@ import { menuFor, newFolder, newNote, newNotebook } from './pageMenus';
 import { PageTile } from './pickers';
 
 const TRASH = 'trash';
-const RECENT = 6;
+const RECENT = 2;
 
 /** The first line of writing in each note. */
 function useFirstLines(notes: readonly Page[]): ReadonlyMap<string, string> {
@@ -173,22 +173,19 @@ function FavoriteCard({ page, tree }: { page: Page; tree: PageTree }) {
   );
 }
 
-/** A recent note as a small page: a strip in its notebook's color, its name and first words, and where and when. */
+/** A recent note as a compact row card: a bar in its notebook's color, its name over its first words, and where and when. */
 function PreviewCard({ page, line, tree }: { page: Page; line: string | undefined; tree: PageTree }) {
   const session = useSession();
   const now = useNow();
   const [notebook = page] = tree.path(page.id);
   const tint = accent(tintOf(notebook));
   return (
-    <a href={hrefFor('notes', page.id)} onContextMenu={contextMenu(() => menuFor(session, page))} className="flex h-[132px] w-[196px] shrink-0 flex-col overflow-hidden rounded-[18px] bg-raised shadow-[0_1px_3px_#0003] hover:bg-card-hover">
-      <span aria-hidden className="h-[5px] shrink-0" style={{ background: tint }} />
-      <span className="flex min-h-0 flex-1 flex-col px-3.5 py-2.5">
-        <span className="truncate text-sm font-semibold">{page.icon} {titleOf(page)}</span>
-        <span className="mt-1 line-clamp-2 flex-1 text-[13px] leading-[18px] text-on-surface-variant">{line ?? 'Nothing typed'}</span>
-        <span className="flex items-center gap-1.5 text-xs text-on-surface-variant">
-          <span aria-hidden className="size-[7px] shrink-0 rounded-full" style={{ background: tint }} />
-          <span className="truncate">{titleOf(notebook)} · {relativeTime(page.updatedAt, now)}</span>
-        </span>
+    <a href={hrefFor('notes', page.id)} onContextMenu={contextMenu(() => menuFor(session, page))} className="flex h-[60px] min-w-0 items-center gap-2.5 overflow-hidden rounded-2xl bg-raised pr-3 shadow-[0_1px_3px_#0003] hover:bg-card-hover">
+      <span aria-hidden className="h-full w-[5px] shrink-0" style={{ background: tint }} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{page.icon} {titleOf(page)}</span>
+        <span className="block truncate text-xs text-on-surface-variant">{line ?? 'Nothing typed'}</span>
+        <span className="block truncate text-xs text-on-surface-variant">{titleOf(notebook)} · {relativeTime(page.updatedAt, now)}</span>
       </span>
     </a>
   );
@@ -281,7 +278,7 @@ function Shelf({ tree, noteId }: { tree: PageTree; noteId: string | undefined })
           </Empty>
         )}
         {favorites.length > 0 && <Section title="Favorites" count={favorites.length} color={accent(2)}><div className={STRIP}>{favorites.map((p) => <FavoriteCard key={p.id} page={p} tree={tree} />)}</div></Section>}
-        {recent.length > 0 && <Section title="Jump back in"><div className={STRIP}>{recent.map((p) => <PreviewCard key={p.id} page={p} line={lines.get(p.id)} tree={tree} />)}</div></Section>}
+        {recent.length > 0 && <Section title="Jump back in"><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{recent.map((p) => <PreviewCard key={p.id} page={p} line={lines.get(p.id)} tree={tree} />)}</div></Section>}
         {tree.roots.length > 0 && (
           <Section title="Notebooks" count={tree.roots.length} action={<TextButton icon="plus" onClick={newNotebook}>New notebook</TextButton>}>
             <div className="flex flex-col gap-2">

@@ -2,7 +2,7 @@
   "name": "onespace",
   "private": true,
   "version": "2.0.0",
-  "revision": 10,
+  "revision": 11,
   "type": "module",
   "scripts": {
     "dev": "vite",
