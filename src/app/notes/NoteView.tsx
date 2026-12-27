@@ -56,6 +56,9 @@ function useNote(pageId: string): NoteEditor | null {
   return editor;
 }
 
+/** In full screen the page reaches both edges of a tablet, to write on all of it; only wider windows keep a margin. */
+const pageWidth = (full: boolean) => (full ? 'max-w-[1400px]' : 'max-w-[840px]');
+
 /** A note, open for writing. Give it a key, so another note starts afresh. */
 export function NoteView({ page }: { page: Page }) {
   const session = useSession();
@@ -132,7 +135,7 @@ function Plate({ page, children }: { page: Page; children: ReactNode }) {
   const inside = pages.filter((p) => p.parentId === page.id && p.trashedAt === null).length;
   const quiet = 'flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm text-on-surface-variant hover:bg-card-hover hover:text-on-surface';
   return (
-    <div className="group/plate mx-auto w-full max-w-[840px] px-5 pt-8 pb-4">
+    <div className={`group/plate mx-auto w-full ${pageWidth(useFullNote())} px-5 pt-8 pb-4`}>
       {page.icon && (
         <button type="button" aria-label="Change icon & color" onClick={() => customizeLook(page)} className="-ml-1 grid size-[78px] place-items-center rounded-tile text-[64px] leading-none hover:bg-card-hover">
           {page.icon}
@@ -200,6 +203,7 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
   const { blocks, strokes, items } = content;
   const dark = useDark(theme);
   const phone = useLayout().size === 'phone';
+  const full = useFullNote();
   const scroller = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -653,7 +657,7 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
         {header(toWriting)}
         {strokes === null && <p className="mx-auto max-w-[792px] rounded-2xl bg-card px-4 py-3 text-on-surface-variant">This note has handwriting this version can't show. It's kept as it is.</p>}
         <div
-          ref={sheet} data-sheet className={`relative mx-auto w-full max-w-[840px] pt-3 ${drawing ? 'cursor-crosshair select-none [&_textarea]:pointer-events-none' : ''}`}
+          ref={sheet} data-sheet className={`relative mx-auto w-full ${pageWidth(full)} pt-3 ${drawing ? 'cursor-crosshair select-none [&_textarea]:pointer-events-none' : ''}`}
           style={{ ...PAPER[page.paper], minHeight: `calc(${bottom}px + 45vh)`, touchAction: drawing && finger ? 'none' : 'pan-x pan-y' }}
           onContextMenuCapture={(e) => {
             const box = e.currentTarget.getBoundingClientRect();
