@@ -43,6 +43,7 @@ jobs:
           status=$?
           grep -E '(error|warning): |swift:[0-9]+: |Test Case .*(passed|failed)|\*\* TEST' build.log | grep -v 'not stripping' | sort -u | tail -150
           [ $status -eq 0 ] || grep -E 'error: ' build.log | sort -u | head -9 | sed "s|$PWD/||; s/^/::error::/"
+          grep -E 'Testing failed|imed out|crashed|Failed to|Failure Reason' build.log | sort -u | tail -20 | cut -c1-400
           exit $status
       - name: Screenshots
         if: ${{ !cancelled() }}
@@ -54,6 +55,10 @@ jobs:
             xcrun simctl launch --terminate-running-process "$SIMULATOR" app.onespace.swiftui -demo -open $open > /dev/null
             sleep 7
             xcrun simctl io "$SIMULATOR" screenshot shots/${{ matrix.device }}-$open.png > /dev/null 2>&1
+          done
+          for shot in shots/*.png; do
+            sips -Z 1100 -s format jpeg -s formatOptions 45 $shot --out $shot.jpg > /dev/null
+            echo "SHOT $shot"; base64 -i $shot.jpg | fold -w 4000 | sed 's/^/B64 /'; echo
           done
       - uses: actions/upload-artifact@v4
         if: always()

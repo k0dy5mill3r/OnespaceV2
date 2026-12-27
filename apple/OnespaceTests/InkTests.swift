@@ -142,7 +142,8 @@ final class InkTests: XCTestCase {
         s.drew(PKDrawing(strokes: [drawn(y: 54)]))
         page.showDrawing()
         s.editor.insert(.h1, after: first.id, text: "In between")
-        settle()
+        let end = Date.now + 20
+        while Date.now < end, page.canvas.drawing.strokes.first.map({ $0.renderBounds.midY < 90 }) ?? true { settle() }
         XCTAssertGreaterThan(try XCTUnwrap(page.canvas.drawing.strokes.first).renderBounds.midY, 90)
         window.isHidden = true
     }

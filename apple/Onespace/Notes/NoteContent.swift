@@ -34,7 +34,8 @@ struct NoteContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .coordinateSpace(.named("page"))
         .onPreferenceChange(Tops.self) { tops in
-            DispatchQueue.main.async { MainActor.assumeIsolated { session.laidOut(tops) } }
+            let time = Date.now // the keyboard may load before the next line gets its turn
+            DispatchQueue.main.async { MainActor.assumeIsolated { session.laidOut(tops, at: time) } }
         }
         .dynamicTypeSize(.large)
     }

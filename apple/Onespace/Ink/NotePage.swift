@@ -21,11 +21,14 @@ final class NoteCanvas: PKCanvasView {
     override var undoManager: UndoManager? { steps }
     weak var writing: UIView?
     var isTyping = true
+    var facts = ""
+    static let way = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("-way-") }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard isTyping, let writing, let hit = writing.hitTest(convert(point, to: writing), with: event) else { return super.hitTest(point, with: event) }
         // The Pencil always writes. Its gesture sees touches on what's inside the view it belongs to; if that isn't this one, hand them over.
-        if drawingGestureRecognizer.view !== self, event?.allTouches?.contains(where: { Self.isPencil($0) }) == true { return super.hitTest(point, with: event) }
+        facts = "all=\(event?.allTouches?.count ?? -1) view=\(drawingGestureRecognizer.view.map { String(describing: type(of: $0)) } ?? "-") frame=\(drawingGestureRecognizer.view?.frame ?? .zero) super=\(drawingGestureRecognizer.view?.superview.map { String(describing: type(of: $0)) } ?? "-")"
+        if let owner = drawingGestureRecognizer.view, !hit.isDescendant(of: owner), event?.allTouches?.contains(where: { Self.isPencil($0) }) == true { return super.hitTest(point, with: event) }
         return hit
     }
     private static func isPencil(_ touch: UITouch) -> Bool {
@@ -78,6 +81,8 @@ final class NotePageController: UIViewController, PKCanvasViewDelegate, PKToolPi
         canvas.insertSubview(writing.view, at: 0)
         writing.didMove(toParent: self)
         canvas.writing = writing.view
+        if NoteCanvas.way == "-way-b" { canvas.addGestureRecognizer(canvas.drawingGestureRecognizer) }
+        if NoteCanvas.way == "-way-c" { canvas.drawingGestureRecognizer.view?.insertSubview(writing.view, at: 0) }
 
         canvas.addInteraction(pencil)
         for name in [Notification.Name.NSUndoManagerDidCloseUndoGroup, .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
@@ -204,7 +209,7 @@ final class NotePageController: UIViewController, PKCanvasViewDelegate, PKToolPi
     /// UI tests can't see ink, only names.
     private func countForTests() {
         #if DEBUG
-        if DemoData.isWanted { canvas.accessibilityIdentifier = "canvas-\(canvas.drawing.strokes.count)" }
+        if DemoData.isWanted { canvas.accessibilityIdentifier = "canvas-\(canvas.drawing.strokes.count)"; canvas.accessibilityLabel = "\(canvas.facts) last=\(canvas.drawing.strokes.last?.renderBounds ?? .zero) offset=\(canvas.contentOffset) subviews=\(canvas.subviews.map { String(describing: type(of: $0)) })" }
         #endif
     }
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {

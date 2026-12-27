@@ -515,10 +515,10 @@ public final class NoteEditor {
 
     /// Tells where each line's top is now. After an edit it returns how far what's drawn at a height must move to stay beside its text.
     /// Text also moves when the window changes size or a picture loads: that returns nil, as handwriting stays.
-    public func laidOut(_ now: [String: Double]) -> ((Double) -> Double)? {
+    public func laidOut(_ now: [String: Double], at time: Date = .now) -> ((Double) -> Double)? {
         let before = tops
         tops = now
-        guard let before, Date.now.timeIntervalSince(editedAt) < 1, let shift = Self.shift(from: before, to: now) else { return nil }
+        guard let before, time.timeIntervalSince(editedAt) < 1, let shift = Self.shift(from: before, to: now) else { return nil }
         if let moved = items?.map({ item in
             var item = item
             item.y = max(0, item.y + shift(item.y))

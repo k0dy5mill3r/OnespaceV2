@@ -56,8 +56,8 @@ final class NoteSession: Identifiable {
     func inkStepsChanged(_ steps: UndoManager) { (canUndoInk, canRedoInk) = (steps.canUndo, steps.canRedo) }
 
     /// Where each line of text is now. Ink beside text that an edit moved goes along.
-    func laidOut(_ tops: [String: Double]) {
-        guard let shift = editor.laidOut(tops), canDraw, !drawing.strokes.isEmpty else { return }
+    func laidOut(_ tops: [String: Double], at time: Date) {
+        guard let shift = editor.laidOut(tops, at: time), canDraw, !drawing.strokes.isEmpty else { return }
         var moved = false
         let strokes = drawing.strokes.map { stroke in
             let dy = shift(stroke.renderBounds.midY)
