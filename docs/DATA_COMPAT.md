@@ -31,7 +31,8 @@ stored by name. Money is whole cents. `sortOrder` is REAL.
 
 Onespace's own table, not Room's (`ONESPACE_SQL` in `schema.ts`, made by `trackChanges` at every open; Room ignores it, so the Kotlin app still opens our backups and restoring
 one of its backups gets the table empty): `asset_icons` | id PK → assets CASCADE, emoji?, iconPhoto? — an upkeep item's own emoji or photo, in `files/project_photos/`.
-It syncs like Room's tables. Never add columns to Room's tables: Room compares them when the Kotlin app migrates.
+The SwiftUI app (`apple/`) adds `page_drawings` | id PK → pages CASCADE, drawing BLOB, inkHash — a note's `PKDrawing`, written together with `pages.ink`. It counts only while `inkHash` matches
+that ink, so an app that doesn't know the table can change the ink safely. `asset_icons` syncs like Room's tables. Never add columns to Room's tables: Room compares them when the Kotlin app migrates.
 
 Indices: pages(parentId, folderId, updatedAt), blocks(pageId, childPageId), upkeep_tasks(assetId),
 upkeep_logs(assetId, taskId, doneAt), reminders(listId, projectId, dueAt, completedAt, parentId), reminder_photos(reminderId),

@@ -3,7 +3,7 @@
 Notes + handwriting, calendar, reminders, home projects, upkeep logs, countdowns. Owner/tester: kody (Samsung S24 Ultra, S Pen).
 One React app for Windows 11 and macOS (Tauri v2), Android and iOS (Capacitor 8). It will replace the shipping Kotlin app, whose
 source is in `legacy/android-native/`. **Status: every section works, plus sync, automatic backups, import, export, search, tray and the four layouts.
-Not ported: weather at the current location, widgets, tiles, sharing into the app. iOS and macOS are never compiled here.**
+Not ported: weather at the current location, widgets, tiles, sharing into the app. The shared app's iOS and macOS versions are never compiled here.**
 
 ## Layout
 - `src/main.tsx` picks the adapter, then renders `src/app/` (UI: React 19, TypeScript, Vite 8, Tailwind 4; colors in `src/styles.css`)
@@ -24,6 +24,7 @@ Not ported: weather at the current location, widgets, tiles, sharing into the ap
 - `android/`, `ios/` — Capacitor projects. Committed; edit only for native settings. `cap sync` overwrites the web files inside them
 - `assets/icon.svg` — icon source (`npx tauri icon assets/icon.svg`)
 - `legacy/android-native/` — Kotlin app 1.39.2, **read-only reference** with its own CLAUDE.md (its rules apply only in there)
+- `apple/` — a separate, native SwiftUI + PencilKit app for iPhone and iPad (`app.onespace.swiftui`), same database and backups, no sync yet. `OnespaceCore/` holds its data and rules (no UI, tests run on Linux), `Onespace/` the app; see `apple/README.md`. A rule changed in `src/data/` changes there too
 - `docs/DATA_COMPAT.md` — every table, enum, backup rule and importer rule. Read it before touching data, backup or import code
 
 ## Platform rules
@@ -127,14 +128,12 @@ Paste the IDs into `src/data/sync/clients.ts`, then build again. They're public,
   which is also Android's `versionCode`, so never lower it: a phone refuses an older one. Settings shows it
 - With an emulator running, in `android/`: `gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.onespace.next.PenButtonTest`. It uninstalls the app and its data afterwards: never on kody's phone
 - `npm run android` — builds, syncs, opens Android Studio. From a terminal: `npm run mobile:sync`, then `gradlew :app:assembleDebug` in `android/`
-  with `JAVA_HOME` set to Android Studio's `jbr` and `ANDROID_HOME` to the SDK. Gradle stays at 9.5: 8.x can't run on Java 25, and 9.6 breaks this Android plugin
-  The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A release (`:app:bundleRelease`) needs a signing key, which isn't set up
-- iOS, on a Mac with Xcode only: `npm run ios`, then pick a team and run or archive there
+  with `JAVA_HOME` set to Android Studio's `jbr` and `ANDROID_HOME` to the SDK. Gradle stays at 9.5: 8.x can't run on Java 25, and 9.6 breaks this Android plugin. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A release (`:app:bundleRelease`) needs a signing key, which isn't set up
+- iOS, on a Mac with Xcode only: `npm run ios`, then pick a team and run or archive there. The SwiftUI app: open `apple/Onespace.xcodeproj`, `swift test --package-path apple/OnespaceCore`; GitHub builds and tests it on both simulators (`.github/workflows/apple.yml`)
 - Capacitor stays at 8 until the SQLite and file picker plugins support 9. `overrides` in `package.json` gives its CLI `tar` 8 (security fixes); drop that once the CLI asks for 8 itself
 
 ## Working style
-- Concise diffs; read only the lines needed. No placeholders, TODO stubs, fake data or empty handlers.
-- Trace edge cases (null, empty, old data, rollback, large ink) before editing; mention only what changes behavior.
+- Concise diffs; read only the lines needed. No placeholders, TODO stubs, fake data or empty handlers. Trace edge cases (null, empty, old data, rollback, large ink) before editing; mention only what changes behavior.
 - Don't refactor, rename, move code or add dependencies unless asked. Ask before irreversible changes.
 - Update this file in the same change when paths, commands or the schema change. Keep it under 150 lines.
 
