@@ -36,18 +36,6 @@ final class NoteUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "goes on drawing")
     }
 
-    func testWays() {
-        continueAfterFailure = true
-        for way in ["a", "b", "c"] {
-            open("note", "-fingers-are-pencils", "-way-" + way)
-            let before = canvas(strokes).frame
-            drag(canvas(strokes), CGVector(dx: 0.2, dy: 0.05), CGVector(dx: 0.6, dy: 0.3))
-            let drew = canvas(strokes + 1).waitForExistence(timeout: 8)
-            let now = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'canvas-'")).firstMatch
-            XCTFail("PENCIL \(way) drew=\(drew) canvas=\(before) \(now.identifier) \(now.label)")
-        }
-    }
-
     func testFingerScrollsAndTypesWhileNotDrawing() {
         open("note")
         drag(canvas(strokes), CGVector(dx: 0.5, dy: 0.5), CGVector(dx: 0.5, dy: 0.4))

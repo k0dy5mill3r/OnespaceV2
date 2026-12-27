@@ -133,6 +133,24 @@ final class InkTests: XCTestCase {
         window.isHidden = true
     }
 
+    func testFirstPencilStrokeStaysAndCanBeUndone() throws {
+        let s = try session(note()), (page, window) = try page(s, size: CGSize(width: 800, height: 900))
+        page.picker.selectedTool = PKInkingTool(.pen, color: .black, width: 4)
+        page.wrote(Array(drawn(y: 54).path))
+        settle()
+        XCTAssertTrue(s.isDrawing)
+        XCTAssertEqual(s.drawing.strokes.count, 1)
+        XCTAssertEqual(s.drawing.strokes.first?.renderBounds.midY ?? 0, 54, accuracy: 5)
+        XCTAssertTrue(s.canUndo)
+        s.undo()
+        settle()
+        XCTAssertEqual(page.canvas.drawing.strokes.count, 0)
+        s.redo()
+        settle()
+        XCTAssertEqual(s.drawing.strokes.count, 1)
+        window.isHidden = true
+    }
+
     func testInkFollowsTheTextItIsBeside() throws {
         let id = try note(), s = try session(id)
         let first = try XCTUnwrap(s.editor.blocks.first)

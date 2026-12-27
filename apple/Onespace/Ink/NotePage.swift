@@ -21,21 +21,10 @@ final class NoteCanvas: PKCanvasView {
     override var undoManager: UndoManager? { steps }
     weak var writing: UIView?
     var isTyping = true
-    var facts = ""
-    static let way = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("-way-") }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard isTyping, let writing, let hit = writing.hitTest(convert(point, to: writing), with: event) else { return super.hitTest(point, with: event) }
-        // The Pencil always writes. Its gesture sees touches on what's inside the view it belongs to; if that isn't this one, hand them over.
-        facts = "all=\(event?.allTouches?.count ?? -1) view=\(drawingGestureRecognizer.view.map { String(describing: type(of: $0)) } ?? "-") frame=\(drawingGestureRecognizer.view?.frame ?? .zero) super=\(drawingGestureRecognizer.view?.superview.map { String(describing: type(of: $0)) } ?? "-")"
-        if let owner = drawingGestureRecognizer.view, !hit.isDescendant(of: owner), event?.allTouches?.contains(where: { Self.isPencil($0) }) == true { return super.hitTest(point, with: event) }
-        return hit
-    }
-    private static func isPencil(_ touch: UITouch) -> Bool {
-        #if DEBUG
-        if DemoData.fingersArePencils { return true }
-        #endif
-        return touch.type == .pencil
+        if isTyping, let writing, let hit = writing.hitTest(convert(point, to: writing), with: event) { return hit }
+        return super.hitTest(point, with: event)
     }
 }
 
@@ -81,9 +70,8 @@ final class NotePageController: UIViewController, PKCanvasViewDelegate, PKToolPi
         canvas.insertSubview(writing.view, at: 0)
         writing.didMove(toParent: self)
         canvas.writing = writing.view
-        if NoteCanvas.way == "-way-b" { canvas.addGestureRecognizer(canvas.drawingGestureRecognizer) }
-        if NoteCanvas.way == "-way-c" { canvas.drawingGestureRecognizer.view?.insertSubview(writing.view, at: 0) }
 
+        canvas.addGestureRecognizer(firstStroke)
         canvas.addInteraction(pencil)
         for name in [Notification.Name.NSUndoManagerDidCloseUndoGroup, .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
             stepWatchers.append(NotificationCenter.default.addObserver(forName: name, object: canvas.steps, queue: .main) { [weak self] _ in
@@ -187,10 +175,8 @@ final class NotePageController: UIViewController, PKCanvasViewDelegate, PKToolPi
         let drawing = session.isDrawing && session.canDraw
         canvas.isTyping = !drawing
         writing.view.isUserInteractionEnabled = !drawing
+        firstStroke.isEnabled = session.canDraw && !drawing
         canvas.drawingPolicy = drawing && !pencilOnly ? .anyInput : .pencilOnly
-        #if DEBUG
-        if DemoData.fingersArePencils { canvas.drawingPolicy = .anyInput }
-        #endif
         if #available(iOS 18.0, *) { canvas.isDrawingEnabled = session.canDraw } else { canvas.drawingGestureRecognizer.isEnabled = session.canDraw }
         // With fingers drawing, two of them scroll.
         guard view.window != nil else { return }
@@ -209,12 +195,71 @@ final class NotePageController: UIViewController, PKCanvasViewDelegate, PKToolPi
     /// UI tests can't see ink, only names.
     private func countForTests() {
         #if DEBUG
-        if DemoData.isWanted { canvas.accessibilityIdentifier = "canvas-\(canvas.drawing.strokes.count)"; canvas.accessibilityLabel = "\(canvas.facts) last=\(canvas.drawing.strokes.last?.renderBounds ?? .zero) offset=\(canvas.contentOffset) subviews=\(canvas.subviews.map { String(describing: type(of: $0)) })" }
+        if DemoData.isWanted { canvas.accessibilityIdentifier = "canvas-\(canvas.drawing.strokes.count)" }
         #endif
     }
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
-        // Someone wrote with the Pencil while typing: go on drawing, with the tools at hand.
+        // Someone wrote with the Pencil beside the writing while typing: go on drawing, with the tools at hand.
         if !session.isDrawing { DispatchQueue.main.async { self.session.isDrawing = true } }
+    }
+
+    // MARK: The Pencil's first stroke while typing
+
+    private lazy var firstStroke = FirstStroke(on: writing.view, in: canvas, target: self, action: #selector(firstStrokeChanged))
+    private lazy var preview: CAShapeLayer = {
+        let line = CAShapeLayer()
+        (line.fillColor, line.lineCap, line.lineJoin) = (nil, .round, .round)
+        return line
+    }()
+
+    @objc private func firstStrokeChanged() {
+        let tool = picker.selectedTool as? PKInkingTool
+        switch firstStroke.state {
+        case .began, .changed:
+            guard let tool, let first = firstStroke.points.first else { return }
+            let path = UIBezierPath()
+            path.move(to: first.location)
+            firstStroke.points.forEach { path.addLine(to: $0.location) }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if preview.superlayer == nil { writing.view.layer.addSublayer(preview) }
+            preview.strokeColor = PKInkingTool.convertColor(tool.color, from: .light, to: traitCollection.userInterfaceStyle).cgColor
+            preview.opacity = tool.inkType == .marker ? 0.5 : 1
+            preview.lineWidth = tool.width
+            preview.path = path.cgPath
+            CATransaction.commit()
+        case .ended:
+            preview.removeFromSuperlayer()
+            wrote(firstStroke.points)
+        default: preview.removeFromSuperlayer()
+        }
+    }
+
+    /// Adds the stroke and goes on drawing. With the eraser or the lasso chosen it only brings up the tools.
+    func wrote(_ stroke: [PKStrokePoint]) {
+        if let tool = picker.selectedTool as? PKInkingTool, var last = stroke.last {
+            var points = stroke.map { p in
+                // An ordinary press is a force of 1, and a pressure of a half.
+                let width = tool.inkType == .marker ? tool.width : InkStroke.width(tool.width, atPressure: p.force / 2)
+                last = PKStrokePoint(location: p.location, timeOffset: p.timeOffset, size: CGSize(width: width, height: width), opacity: 1, force: p.force, azimuth: p.azimuth, altitude: p.altitude)
+                return last
+            }
+            if points.count == 1 { // a dot: PencilKit draws a path only from one point to another
+                points.append(PKStrokePoint(location: CGPoint(x: last.location.x + 0.1, y: last.location.y), timeOffset: 0.008, size: last.size, opacity: 1, force: last.force, azimuth: last.azimuth, altitude: last.altitude))
+            }
+            let new = PKStroke(ink: PKInk(tool.inkType, color: tool.color), path: PKStrokePath(controlPoints: points, creationDate: .now))
+            put(DrawingStep(PKDrawing(strokes: canvas.drawing.strokes + [new])))
+        }
+        session.isDrawing = true
+    }
+    @objc private func put(_ step: DrawingStep) {
+        canvas.steps.registerUndo(withTarget: self, selector: #selector(put), object: DrawingStep(canvas.drawing))
+        isShowing = true
+        canvas.drawing = step.drawing
+        isShowing = false
+        session.drew(step.drawing)
+        countForTests()
+        fit()
     }
 
     // MARK: Tool picker

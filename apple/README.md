@@ -18,7 +18,8 @@ To see it filled with made-up data (Debug builds only), add `-demo` under Produc
 - "Only draw with Apple Pencil" (Settings, or a note's menu, on iPad) leaves fingers to scrolling. It switches `drawingPolicy` between `.anyInput` and `.pencilOnly`.
 - Double tap and squeeze do what's chosen in the iPad's Settings → Apple Pencil. While the tool picker shows, PencilKit handles them; `NotePageController` does when it's hidden.
 - Pressure and tilt are PencilKit's, and stay in the saved `PKDrawing`. The simulator has neither: try them on a real iPad.
-- UI tests draw with real touches. Launched with `-fingers-are-pencils`, a finger takes the way a Pencil's touches do.
+- While typing, `FirstStroke` catches the Pencil's first stroke across the text; PencilKit draws from the next one on.
+- UI tests draw with real touches. Launched with `-fingers-are-pencils`, `FirstStroke` takes fingers too.
 
 ## How it's built
 - `OnespaceCore/` — a local Swift package without any UI: SQLite, the tables of `docs/DATA_COMPAT.md`, the rules for each feature, search, backups. Tests compare it with the shared app's own results.
