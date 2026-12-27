@@ -122,7 +122,7 @@ Paste the IDs into `src/data/sync/clients.ts`, then build again. They're public,
 - Test against real backups (only read): set `ONESPACE_BACKUPS` to a folder of backup `.zip` files, then `npm test` and `cargo test`. This also draws every view and note in them
 - Tests have no browser: `views.test.tsx` draws the app to text at all four widths, `ink.test.tsx` sends pen and touch events to the ink layer
 - Windows: `npm run desktop`, `npm run tauri build` → `src-tauri/target/release/bundle/nsis/Onespace_<version>_x64-setup.exe` (unsigned). Needs the Visual Studio C++ Build Tools
-- macOS, on a Mac only: `npm run tauri build` → `bundle/macos/Onespace.app` and `bundle/dmg/`. To give it to others it must be signed and notarized
+- macOS, on a Mac only: `npm run tauri build` → `bundle/macos/Onespace.app` and `bundle/dmg/`. To give it to others it must be signed and notarized. If the dmg step fails with a Finder "AppleEvent timed out", run `CI=true APPLE_SIGNING_IDENTITY=- npm run tauri bundle -- --bundles app,dmg` (skips arranging the window). kody's Mac commits and pushes this folder to GitHub by itself (launchd `app.onespace.github-sync`, every 5 minutes, after 2 without edits). The repository is public: never put secrets or real notes in it
 - `npm run apk` — the Android app as a new revision: `android/app/build/outputs/apk/debug/Onespace-<version>-r<revision>.apk`. It raises `revision` in `package.json`,
   which is also Android's `versionCode`, so never lower it: a phone refuses an older one. Settings shows it
 - With an emulator running, in `android/`: `gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.onespace.next.PenButtonTest`. It uninstalls the app and its data afterwards: never on kody's phone
