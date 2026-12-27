@@ -5,7 +5,7 @@ import { CalendarView } from './calendar/CalendarView';
 import { createHere, createLabel, shortcut, toggleInspector, useShortcuts } from './commands';
 import { CountdownsView } from './countdowns/CountdownsView';
 import { Inspector } from './Inspector';
-import { toggleNav, useLayout, usePrefs } from './layout';
+import { toggleNav, useFullNote, useLayout, usePrefs } from './layout';
 import { NotesView } from './notes/NotesView';
 import { ProjectsView } from './projects/ProjectsView';
 import { RemindersView } from './reminders/RemindersView';
@@ -28,14 +28,15 @@ export function Shell() {
   const { view, id } = useRoute();
   const { nav, size } = useLayout();
   const { inspector } = usePrefs();
+  const full = useFullNote();
   useShortcuts(session);
   const Screen = SCREENS[view];
   const menu = contextMenu((): MenuEntry[] => [
     { label: createLabel(session, { view, id }), icon: 'plus', hint: shortcut(session.platform, 'N') ?? '', onSelect: () => createHere(session) },
     { label: 'Search', icon: 'search', hint: shortcut(session.platform, 'K') ?? '', onSelect: session.search },
     size !== 'phone' && '-',
-    size !== 'phone' && { label: nav === 'sidebar' ? 'Shrink the sidebar' : nav === 'rail' && size === 'tablet' ? 'Hide the sidebar' : 'Show the sidebar', icon: 'sidebar', hint: shortcut(session.platform, 'B') ?? '', onSelect: toggleNav },
-    size === 'wide' && { label: inspector ? 'Hide the side panel' : 'Show the side panel', icon: 'inspector', hint: shortcut(session.platform, 'I') ?? '', onSelect: toggleInspector },
+    size !== 'phone' && { label: full ? 'Exit full screen' : nav === 'sidebar' ? 'Shrink the sidebar' : nav === 'rail' && size === 'tablet' ? 'Hide the sidebar' : 'Show the sidebar', icon: full ? 'shrink' : 'sidebar', hint: shortcut(session.platform, 'B') ?? '', onSelect: toggleNav },
+    size === 'wide' && !full && { label: inspector ? 'Hide the side panel' : 'Show the side panel', icon: 'inspector', hint: shortcut(session.platform, 'I') ?? '', onSelect: toggleInspector },
   ]);
   return (
     <div
@@ -43,12 +44,12 @@ export function Shell() {
       // Selected text keeps the system's menu, for copying.
       onContextMenu={(event) => getSelection()?.isCollapsed !== false && menu(event)}
     >
-      {nav === 'sidebar' && <Sidebar view={view} />}
-      {nav === 'rail' && <Rail view={view} />}
+      {nav === 'sidebar' && !full && <Sidebar view={view} />}
+      {nav === 'rail' && !full && <Rail view={view} />}
       <main className="flex min-h-0 min-w-0 flex-1">
         <Screen key={view} id={id} />
       </main>
-      {size === 'wide' && inspector && view !== 'settings' && <Inspector />}
+      {size === 'wide' && inspector && !full && view !== 'settings' && <Inspector />}
       {nav === 'tabs' && <Tabs view={view} />}
     </div>
   );

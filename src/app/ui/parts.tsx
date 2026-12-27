@@ -3,7 +3,7 @@ import type { Nearness } from '../../data/countdowns';
 import { atMinutes, fromDateInput, fromTimeInput, minutesOf, toDateInput, toTimeInput } from '../../data/dates';
 import type { Page } from '../../data/model';
 import { colorOf, hexOfColor, isCustomColor } from '../../data/pages';
-import { setPref, toggleNav, useLayout, usePrefs } from '../layout';
+import { setPref, toggleNav, useFullNote, useLayout, usePrefs } from '../layout';
 import { groupOf, hrefFor, useRoute, VIEWS, type Route, type View } from '../router';
 import { useSession } from '../session';
 import { Icon, type IconName } from './Icon';
@@ -19,12 +19,15 @@ export const pageAccent = (page: Page): string => colorCss(colorOf(page));
 /** A view's list beside what's open in it, or one at a time where both don't fit. */
 export function Panes({ list, detail, open, wideList = false }: { list: ReactNode; detail: ReactNode; open: boolean; wideList?: boolean }) {
   const { twoPane, size } = useLayout();
-  if (!twoPane) return <div className="flex min-w-0 flex-1 flex-col">{open ? <Sheet flat={size === 'phone'}>{detail}</Sheet> : list}</div>;
+  const full = useFullNote();
+  if (!twoPane && !open) return <div className="flex min-w-0 flex-1 flex-col">{list}</div>;
+  // What's open keeps its place here, so turning a tablet or going full screen doesn't start it afresh.
+  const alone = !twoPane || full;
   return (
     <>
-      {wideList ? <div className="flex min-w-0 flex-1 flex-col">{list}</div> : <ListPane>{list}</ListPane>}
-      <div className={wideList ? 'flex w-[clamp(19rem,36%,26rem)] shrink-0 flex-col' : 'flex min-w-0 flex-1 flex-col'}>
-        <Sheet>{detail}</Sheet>
+      {alone ? null : wideList ? <div className="flex min-w-0 flex-1 flex-col">{list}</div> : <ListPane>{list}</ListPane>}
+      <div className={wideList && !alone ? 'flex w-[clamp(19rem,36%,26rem)] shrink-0 flex-col' : 'flex min-w-0 flex-1 flex-col'}>
+        <Sheet flat={size === 'phone' || full}>{detail}</Sheet>
       </div>
     </>
   );

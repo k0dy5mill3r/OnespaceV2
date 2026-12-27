@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { relativeTime, shortDate } from '../../data/dates';
 import type { Page } from '../../data/model';
 import { deleteForever, isContainer, PAGE_SORTS, pageTree, restorePage, sortPages, titleOf, trashedPages, type PageSort, type PageTree } from '../../data/pages';
-import { useLayout } from '../layout';
+import { setFullNote, useLayout } from '../layout';
 import { go, hrefFor } from '../router';
 import { useData, useNow, useSession } from '../session';
 import { confirm, contextMenu, menuButton, report, run } from '../ui/host';
@@ -284,6 +284,9 @@ export function NotesView({ id }: { id: string | null }) {
   const page = pages.find((p) => p.id === id && p.trashedAt === null);
   const note = page && !isContainer(page) ? page : undefined;
   const container = page && !note ? page : undefined;
+  // Full screen lasts while notes are open, also from one to the next.
+  const reading = note !== undefined;
+  useEffect(() => (reading ? () => setFullNote(false) : undefined), [reading]);
   const { selected } = useOrganize();
   // Escape lets go of the selection, and Delete or Backspace trashes it. Dialogs and menus stop them for themselves;
   // in a field or the open note they're the writing's.

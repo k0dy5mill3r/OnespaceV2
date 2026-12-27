@@ -46,6 +46,18 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
 }
 export const usePrefs = (): Prefs => useSyncExternalStore(subscribe, getPrefs);
 
+/** The open note has the whole window, until it's closed: no navigation, list or side panel. Phones always show it that way. */
+let fullNote = false;
+export function setFullNote(on: boolean): void {
+  if (on === fullNote) return;
+  fullNote = on;
+  changed();
+}
+export function useFullNote(): boolean {
+  const on = useSyncExternalStore(subscribe, () => fullNote);
+  return useLayout().size !== 'phone' && on;
+}
+
 // ---------- Width
 
 export type Size = 'phone' | 'tablet' | 'desktop' | 'wide';
@@ -78,6 +90,7 @@ export function useLayout(): Layout {
 /** Puts the navigation away or brings it back. Phones always show their tabs. */
 export function toggleNav(): void {
   const size = sizeFor(window.innerWidth);
+  if (fullNote && size !== 'phone') return setFullNote(false);
   if (size === 'tablet') setPref('hideRail', !prefs.hideRail);
   else if (size !== 'phone') setPref('slimSidebar', !prefs.slimSidebar);
 }

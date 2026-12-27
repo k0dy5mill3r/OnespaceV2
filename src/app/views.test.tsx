@@ -21,7 +21,7 @@ import { startSync } from '../data/sync/service';
 import { draftTask } from '../data/upkeep';
 import type { Platform } from '../platform';
 import { createWebPlatform } from '../platform/web';
-import { sizeFor } from './layout';
+import { setFullNote, sizeFor, toggleNav } from './layout';
 import { BlockRow, type BlockActions } from './notes/BlockRow';
 import { DEFAULT_TOOLS, InkLayer } from './notes/ink';
 import { NoteItems } from './notes/NoteItems';
@@ -243,6 +243,30 @@ describe('every view', () => {
     shows(tiles, ['Dune part 3', 'Tomorrow']);
     expect(tiles).toContain('#6366F1');
     expect(tiles).toContain('h-[68px]');
+  });
+
+  it('gives an open note the whole window in full screen, except on phones', async () => {
+    const session = await open(await createWebPlatform());
+    const book = await createPage(session.store, { parentId: null, title: 'Church' });
+    const note = await createPage(session.store, { parentId: book, title: 'Sermon' });
+    for (const width of WIDTHS) {
+      const nav = NAVIGATION[sizeFor(width)];
+      const usual = draw(session, 'notes', note, width);
+      expect(usual).toContain(nav);
+      setFullNote(true);
+      const full = draw(session, 'notes', note, width);
+      if (sizeFor(width) === 'phone') {
+        expect(full).toBe(usual);
+        setFullNote(false);
+        continue;
+      }
+      expect(usual).toContain('aria-label="Full screen"');
+      expect(full).toContain('aria-label="Exit full screen"');
+      expect(full).toMatch(/aria-current="page"[^>]*>Sermon</);
+      for (const other of [nav, 'aria-label="Resize the list"', 'aria-label="Side panel"']) expect(full).not.toContain(other);
+      toggleNav();
+      expect(draw(session, 'notes', note, width)).toBe(usual);
+    }
   });
 
   it('lists a favorite notebook once', async () => {

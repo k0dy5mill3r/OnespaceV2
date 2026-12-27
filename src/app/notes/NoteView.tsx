@@ -9,7 +9,7 @@ import { normalizeUrl } from '../../data/notes/links';
 import { pickedFiles, picturesAsHtml, picturesFromHtml, rememberedPictures, rememberPictures, toggled } from '../../data/notes/pictureClipboard';
 import { createPage, editPage, isContainer, pageTree, titleOf } from '../../data/pages';
 import { projectTitle } from '../../data/projects';
-import { useDark, useLayout } from '../layout';
+import { setFullNote, useDark, useFullNote, useLayout } from '../layout';
 import { pickPictures, storePicture } from '../pictures';
 import { go, hrefFor } from '../router';
 import { keepPending, useAutoForm, useData, useNow, useSession } from '../session';
@@ -65,6 +65,8 @@ export function NoteView({ page }: { page: Page }) {
   const [value, set] = useAutoForm(page, (p) => editPage(store, p.id, { title: p.title }));
   const path = pageTree(data.pages).path(page.id).slice(0, -1);
   const project = data.projects.find((p) => p.id === page.projectId);
+  const { size } = useLayout();
+  const full = useFullNote();
 
   return (
     <>
@@ -91,6 +93,7 @@ export function NoteView({ page }: { page: Page }) {
         }
       >
         {!project && <IconButton icon="star" label={page.isFavorite ? 'Remove from favorites' : 'Add to favorites'} active={page.isFavorite} onClick={run(() => editPage(store, page.id, { isFavorite: !page.isFavorite }))} />}
+        {size !== 'phone' && <IconButton icon={full ? 'shrink' : 'expand'} label={full ? 'Exit full screen' : 'Full screen'} active={full} onClick={() => setFullNote(!full)} />}
         <IconButton icon="more" label="Note actions" onClick={menuButton(() => noteMenu(session, page, () => savePdf(session, page)))} />
       </Bar>
       {editor && (
