@@ -6,7 +6,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { FilePicker } from '@capawesome/capacitor-file-picker';
 import { bindable, cloudAddress, createQueue, hasExtension, nearbyAddress, pageAddress, pageHead, safePath, storedName, webAddress } from './shared';
-import type { CloudReply, DeviceCalendar, DeviceEvent, FolderEntry, FolderRef, NewDeviceEvent, NotificationPermission, Platform, SqlRow, SqlValue } from './types';
+import type { CloudReply, DeviceCalendar, DeviceEvent, FolderEntry, FolderRef, NewDeviceEvent, NotificationPermission, PenAction, Platform, SqlRow, SqlValue } from './types';
 import { readDirectory, readEntry, readEntryText, readSafeDirectory, writeZip } from './zip';
 
 const directory = Directory.Data;
@@ -38,6 +38,9 @@ interface DevicePlugin {
   handwritingReady(): Promise<{ ready: boolean }>;
   prepareHandwriting(): Promise<void>;
   readHandwriting(o: { strokes: number[][]; width: number; height: number; before: string }): Promise<{ text: string }>;
+  // iOS only.
+  setPen(o: { on: boolean }): Promise<void>;
+  addListener(event: 'penAction', listener: (o: { action: PenAction }) => void): Promise<{ remove(): Promise<void> }>;
   // Android only.
   getSecret(o: { name: string }): Promise<{ value?: string | null }>;
   setSecret(o: { name: string; value: string | null }): Promise<void>;
@@ -421,6 +424,18 @@ export function createCapacitorPlatform(): Platform {
             read: async (strokes, { width, height }, before) => (await device.readHandwriting({ strokes, width, height, before })).text,
           }
         : null,
+    pen: android
+      ? null
+      : {
+          write(onAction) {
+            const listener = device.addListener('penAction', ({ action }) => onAction(action));
+            void device.setPen({ on: true });
+            return () => {
+              void device.setPen({ on: false });
+              void listener.then((l) => l.remove());
+            };
+          },
+        },
     notifications: {
       survivesExit: true,
       permission: async () => toPermission((await LocalNotifications.checkPermissions()).display),

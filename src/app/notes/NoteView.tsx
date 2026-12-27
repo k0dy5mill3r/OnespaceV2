@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { newId, type BlockType, type Page, type PaperStyle } from '../../data/model';
 import { relativeTime, formatDate } from '../../data/dates';
 import { hiddenIn, isClosed, LINK_PENDING, NOTE_IMAGES, spanOf, styleOf } from '../../data/notes/content';
@@ -19,6 +19,7 @@ import { Button, Dialog, IconButton } from '../ui/overlays';
 import { Bar, pageAccent, TextInput } from '../ui/parts';
 import { BlockRow, blockMenu, PageLink, type BlockActions } from './BlockRow';
 import { BLOCK_OPTIONS, TEXT_OPTIONS } from './blockStyles';
+import type { PenAction } from '../../platform';
 import { DEFAULT_TOOLS, InkLayer, type ToolName, type Tools } from './ink';
 import { itemMenu, NoteItems, pictureAt } from './NoteItems';
 import { toTextDialog } from './ToText';
@@ -184,6 +185,8 @@ async function toPng(bytes: Uint8Array): Promise<Blob | null> {
 
 // Kept from note to note.
 let lastTools = DEFAULT_TOOLS;
+/** The tool used before this one, for the pen's double tap. */
+let toolBefore: ToolName = 'ERASER';
 const NO_STROKES: readonly Stroke[] = [];
 
 function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; header: (toText: () => void) => ReactNode }) {
@@ -209,6 +212,7 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
    */
   const [lines, setLines] = useState<{ from: string; to: string } | null>(null);
   const setTools = (next: Tools) => {
+    if (next.tool !== lastTools.tool) toolBefore = lastTools.tool;
     lastTools = next;
     if (next.tool !== 'LASSO') setSelected(new Set());
     setToolsState(next);
@@ -414,6 +418,14 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
     setDrawing(false);
     setSelected(new Set());
   };
+  // The toolbar comes along, to show which tool the pen has now.
+  const onPen = useEffectEvent((action: PenAction) => {
+    if (action === 'tools' && drawing) return stopDrawing();
+    setDrawing(true);
+    if (action !== 'tools') setTools({ ...lastTools, tool: action === 'eraser' && lastTools.tool !== 'ERASER' ? 'ERASER' : toolBefore });
+  });
+  const writable = strokes !== null;
+  useEffect(() => (writable ? platform.pen?.write((action) => onPen(action)) : undefined), [platform, writable]);
   const picked = (strokes ?? []).filter((s) => selected.has(s.id));
   const without = (gone: readonly { id: string }[]) => {
     const ids = new Set(gone.map((s) => s.id));

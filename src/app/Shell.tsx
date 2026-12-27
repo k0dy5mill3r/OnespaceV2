@@ -39,7 +39,7 @@ export function Shell() {
   ]);
   return (
     <div
-      className="shell flex h-[calc(100dvh-var(--keyboard,0px))] overflow-hidden max-md:flex-col"
+      className="shell flex h-[calc(100dvh-var(--keyboard,0px))] overflow-hidden max-md:flex-col md:pt-[env(safe-area-inset-top)]"
       // Selected text keeps the system's menu, for copying.
       onContextMenu={(event) => getSelection()?.isCollapsed !== false && menu(event)}
     >
@@ -126,7 +126,7 @@ function Rail({ view }: { view: Route['view'] }) {
   const badges = useBadges();
   const hint = (key: string) => shortcut(session.platform, key) ?? '';
   return (
-    <div className="scroll flex w-18 shrink-0 flex-col items-center gap-1 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 [scrollbar-width:none]">
+    <div className="scroll flex w-18 shrink-0 flex-col items-center gap-1 pt-3 pb-3 [scrollbar-width:none]">
       <IconButton icon="sidebar" label={size === 'tablet' ? 'Hide the sidebar' : 'Expand the sidebar'} hint={hint('B')} onClick={toggleNav} className="size-12" />
       <IconButton icon="search" label="Search" hint={hint('K')} onClick={session.search} className="size-12" />
       <button type="button" aria-label={createLabel(session, route)} title={`${createLabel(session, route)} (${hint('N')})`} onClick={() => createHere(session)} className="my-1 grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-on-primary hover:opacity-90">

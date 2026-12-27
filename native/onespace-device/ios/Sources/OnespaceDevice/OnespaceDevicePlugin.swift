@@ -4,21 +4,37 @@ import Foundation
 import UIKit
 import UniformTypeIdentifiers
 
-/// Passes calls from src/platform/capacitor.ts on to Folders, Cloud and Calendars. Handwriting recognition and Google's own sign-in are Android only.
+/// Passes calls from src/platform/capacitor.ts on to Folders, Cloud, Calendars and Pencil. Handwriting recognition and Google's own sign-in are Android only.
 @objc(OnespaceDevicePlugin)
 public class OnespaceDevicePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
     public let identifier = "OnespaceDevicePlugin"
     public let jsName = "OnespaceDevice"
     public let pluginMethods: [CAPPluginMethod] = [
         "pickFolder", "listFolder", "releaseFolder", "copyIn", "copyOut", "removeFile", "signIn", "cancelSignIn", "cloudRequest",
-        "checkPermissions", "requestPermissions", "calendars", "events", "addEvent", "removeEvent", "openEvent"
+        "checkPermissions", "requestPermissions", "calendars", "events", "addEvent", "removeEvent", "openEvent", "setPen"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private let background = DispatchQueue(label: "app.onespace.device", qos: .utility)
     private let folders = Folders()
     private let cloud = Cloud()
     private let calendarStore = Calendars()
+    private let pencil = Pencil()
     private var picking: CAPPluginCall?
+
+    override public func load() {
+        pencil.onAction = { [weak self] in self?.notifyListeners("penAction", data: ["action": $0]) }
+        DispatchQueue.main.async {
+            if let webView = self.webView { self.pencil.attach(to: webView) }
+        }
+    }
+
+    /// While `on`, the Pencil draws on the open note instead of typing with Scribble.
+    @objc func setPen(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.pencil.writes = call.getBool("on", false)
+            call.resolve()
+        }
+    }
 
     private func run(_ call: CAPPluginCall, _ work: @escaping () throws -> [String: Any]) {
         background.async {

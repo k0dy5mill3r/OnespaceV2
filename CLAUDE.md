@@ -48,7 +48,7 @@ Not ported: weather at the current location, widgets, tiles, sharing into the ap
 - A pen always writes, also while typing, from the first contact: its pressure counts from 0.2 to 1, so a touch that reports 0 still shows. There's no threshold to add.
 - Its side button (`buttons` 2) and other end (32) erase exactly as long as they're held: across lifts, from the middle of a line, and never opening a menu. Hovering never erases.
 - Android's WebView keeps a pen that touches with its button held to itself (menu, text selection): the page gets no `pointerdown`. So `MainActivity.java` passes the pen on without its button and sends
-  the window event `spen-barrel` (`detail.pressed`) instead. No browser or unit test shows this: after any change to pen input run `PenButtonTest` on an emulator (Commands).
+  the window event `spen-barrel` (`detail.pressed`) instead. No browser or unit test shows this: after any change to pen input run `PenButtonTest` on an emulator (Commands). On iPad, `platform.pen` (`Pencil.swift`) keeps Scribble off while a note is open and passes on double tap and squeeze; the simulator has no Pencil.
 - Held, it erases handwriting and typed text (`textEraser.ts`, `eraseText`). Letters only fade until the pen lifts, so the text doesn't close up under it. The eraser tool takes handwriting only.
 - Fingers and mice draw only in drawing mode; fingers only with "Draw with finger".
 - While the pen writes, touches do nothing. The pen takes over from a hand that came first, and touches within half a second of the pen don't draw.

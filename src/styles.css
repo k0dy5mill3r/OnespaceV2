@@ -163,7 +163,7 @@
     background: transparent;
   }
   .overlay-drawer {
-    @apply mt-0 mr-0 mb-0 ml-auto h-[calc(100dvh-var(--keyboard,0px))] w-[min(27rem,100vw)] rounded-l-[28px];
+    @apply mt-0 mr-0 mb-0 ml-auto h-[calc(100dvh-var(--keyboard,0px))] w-[min(27rem,100vw)] rounded-l-[28px] pt-[env(safe-area-inset-top)];
     animation: from-right 220ms var(--ease-settle);
   }
   .overlay-sheet {

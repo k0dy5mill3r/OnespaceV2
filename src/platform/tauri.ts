@@ -244,6 +244,7 @@ export function createTauriPlatform(): Platform {
     },
     calendars: null,
     handwriting: null,
+    pen: null,
     // Windows Credential Manager, the macOS Keychain (src-tauri/src/security.rs).
     secrets: {
       get: (name) => invoke<string | null>('secret_get', { name }),

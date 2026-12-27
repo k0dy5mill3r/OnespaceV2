@@ -211,6 +211,7 @@ export async function createWebPlatform(): Promise<Platform> {
     cloud: null,
     calendars: null,
     handwriting: null,
+    pen: null,
     secrets: null,
     biometric: null,
     protectScreen: null,

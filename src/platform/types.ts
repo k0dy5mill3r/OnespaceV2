@@ -262,6 +262,13 @@ export interface HandwritingAdapter {
   read(strokes: number[][], area: { width: number; height: number }, before: string): Promise<string>;
 }
 
+/** What a double tap on the pen, or squeezing it, asks for: the eraser and back, the tool before this one, or the tools. */
+export type PenAction = 'eraser' | 'previous' | 'tools';
+export interface PenAdapter {
+  /** Call while a note is open: the pen then draws on it, where the system would turn its strokes into typing. Ends with what it returns. */
+  write(onAction: (action: PenAction) => void): () => void;
+}
+
 /** Small secrets (refresh tokens, pairing codes, the lock's PIN verifier) in the system's protected store, never in a file. */
 export interface SecretStore {
   /** Null when there is none, or it can no longer be read. */
@@ -299,6 +306,8 @@ export interface Platform {
   readonly calendars: CalendarAdapter | null;
   /** Null where the system has no handwriting recognition Onespace can use (everything but Android). */
   readonly handwriting: HandwritingAdapter | null;
+  /** Null where the pen needs nothing from the system but its events (everything but iOS). */
+  readonly pen: PenAdapter | null;
   /** Null where the system has no protected store Onespace can use (iOS, browsers); secrets then stay in device/config.json. */
   readonly secrets: SecretStore | null;
   /** Null where Onespace can't ask for it (macOS, iOS, browsers): the lock then takes the PIN only. */
