@@ -1,12 +1,27 @@
 node_modules/
 dist/
+build/
 src-tauri/target/
 src-tauri/gen/schemas/
+android/.gradle/
+ios/App/Pods/
+
+# Secrets & local env
+.env
+.env.local
 *.local
-.DS_Store
-keystore.properties
+*.key
+*.p12
+*.mobileprovision
 *.jks
 *.keystore
+keystore.properties
+.claude/settings.local.json
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
 
 # Gradle output of our Capacitor plugin
 native/onespace-device/android/build/
