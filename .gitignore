@@ -25,3 +25,4 @@ desktop.ini
 
 # Gradle output of our Capacitor plugin
 native/onespace-device/android/build/
+xcuserdata/
