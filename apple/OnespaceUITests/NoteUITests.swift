@@ -40,11 +40,11 @@ final class NoteUITests: XCTestCase {
         open("note")
         drag(canvas(strokes), CGVector(dx: 0.5, dy: 0.5), CGVector(dx: 0.5, dy: 0.4))
         XCTAssertTrue(canvas(strokes).exists)
-        let line = app.textViews.containing(NSPredicate(format: "value CONTAINS 'Warm white'")).firstMatch
+        let line = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Warm white'")).firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 5), app.debugDescription)
         line.tap()
         line.typeText("\nLinen for the walls")
-        XCTAssertTrue(app.textViews.containing(NSPredicate(format: "value CONTAINS 'Linen for the walls'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'Linen for the walls'")).firstMatch.waitForExistence(timeout: 5))
     }
 
     func testNoteStaysOpenWhenTurned() {
