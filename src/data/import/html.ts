@@ -1,12 +1,14 @@
 import type { BlockType } from '../model';
 import { mdBlock, type MdBlock } from './markdown';
+import { sanitizeHtml } from './sanitize';
 
 const TAG = /<(\/?)([a-zA-Z0-9:-]+)([^>]*)>|<!--.*?-->|<!\[CDATA\[|]]>|<\?[^>]*\?>|<!DOCTYPE[^>]*>/gs;
 const HEADINGS: Record<string, BlockType> = { h1: 'H1', h2: 'H2', h3: 'H3', h4: 'H3', h5: 'H3', h6: 'H3' };
 const MARKS: Record<string, string> = { b: '**', strong: '**', i: '*', em: '*', s: '~~', strike: '~~', del: '~~' };
 
 /** Turns simple note HTML (Evernote, Google Keep, saved pages) into blocks, as the Kotlin app does. */
-export function parseHtml(html: string): MdBlock[] {
+export function parseHtml(dirty: string): MdBlock[] {
+  const html = sanitizeHtml(dirty);
   const out: MdBlock[] = [];
   const lists: string[] = [];
   let text = '';

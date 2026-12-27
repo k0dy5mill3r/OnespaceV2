@@ -33,6 +33,14 @@ export const newBlock = (pageId: string, sortOrder: number, values: Partial<Bloc
  */
 const TOGGLE_OPEN = 'toggle';
 const TOGGLE_CLOSED = 'toggle-closed';
+/**
+ * A link's title, the same way: `childPageId` of a LINK holds "title:" and the page's name; "title:" alone while it's
+ * being looked up. The Kotlin app reads `childPageId` of PAGE lines only, and keeps it. A LINK without one is older.
+ */
+const LINK_TITLE = 'title:';
+export const LINK_PENDING = LINK_TITLE;
+export const linkTitleMark = (title: string | null): string => LINK_TITLE + (title ?? '');
+export const linkTitle = (b: Block): string | null => (b.type === 'LINK' && b.childPageId?.startsWith(LINK_TITLE) && b.childPageId.slice(LINK_TITLE.length).trim()) || null;
 /** What a block can be made into: every type, and a toggle. */
 export type BlockStyle = BlockType | 'TOGGLE';
 export const isClosed = (b: Block): boolean => b.type === 'BULLET' && b.childPageId === TOGGLE_CLOSED;

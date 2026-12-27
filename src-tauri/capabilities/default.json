@@ -11,6 +11,7 @@
     "core:window:allow-unminimize",
     "core:window:allow-set-focus",
     "core:window:allow-destroy",
+    "core:window:allow-set-content-protected",
     "core:webview:allow-set-webview-zoom",
     { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }, { "url": "http://*" }] },
     "dialog:allow-open",
@@ -25,6 +26,9 @@
     "fs:allow-rename",
     "fs:allow-stat",
     "fs:allow-copy-file",
+    "fs:allow-open",
+    "fs:allow-read",
+    "fs:allow-write",
     { "identifier": "fs:scope", "allow": ["$APPLOCALDATA", "$APPLOCALDATA/**"] }
   ]
 }

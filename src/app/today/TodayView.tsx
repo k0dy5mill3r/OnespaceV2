@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { isPast, landsOn } from '../../data/countdowns';
 import { addDays, daysBetween, formatDateLong, relativeTime, startOfDay } from '../../data/dates';
 import type { Countdown, Page } from '../../data/model';
-import { tintOf, titleOf } from '../../data/pages';
+import { titleOf } from '../../data/pages';
 import { sectionsFor } from '../../data/reminders';
 import { decodeToday, encodeToday, greeting, summaryLine, TODAY_SECTIONS, type TodaySection, type TodaySlot } from '../../data/today';
 import { dueTask, dueText } from '../../data/upkeep';
@@ -18,7 +18,7 @@ import { useData, useNow, useSession } from '../session';
 import { contextMenu, report, show } from '../ui/host';
 import { Icon, type IconName } from '../ui/Icon';
 import { Button, Drawer, IconButton } from '../ui/overlays';
-import { accent, Bar, Section, TextInput, Tile } from '../ui/parts';
+import { accent, Bar, pageAccent, Section, TextInput, Tile } from '../ui/parts';
 import { newRepair, TaskRow } from '../upkeep/UpkeepView';
 import { WeatherCard } from './WeatherCard';
 
@@ -81,7 +81,7 @@ function PinnedCards({ pages }: { pages: Page[] }) {
         <a
           key={p.id} href={hrefFor('notes', p.id)} onContextMenu={contextMenu(() => menuFor(session, p))}
           className="flex h-14 w-[164px] shrink-0 items-center gap-2.5 rounded-2xl px-2.5 hover:brightness-95"
-          style={{ background: `color-mix(in srgb, ${accent(tintOf(p))} 16%, var(--color-surface))` }}
+          style={{ background: `color-mix(in srgb, ${pageAccent(p)} 16%, var(--color-surface))` }}
         >
           <PageTile page={p} size={28} />
           <span className="min-w-0 flex-1">

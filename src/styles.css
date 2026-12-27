@@ -38,6 +38,11 @@
   --color-accent-5: light-dark(#00a3a3, #5ed0d0);
   --color-accent-6: light-dark(#8e6e53, #c3a285);
   --color-accent-7: light-dark(#5e6472, #a1a8b8);
+  /* Page colors only (`PAGE_COLORS`): indigo, warm coral, honey amber, cyan. */
+  --color-accent-8: light-dark(#4f46e5, #a5b4fc);
+  --color-accent-9: light-dark(#f2706a, #ff9e98);
+  --color-accent-10: light-dark(#d99a0b, #f5c451);
+  --color-accent-11: light-dark(#0891b2, #67d3ee);
 
   --radius-card: 22px;
   --radius-tile: 12px;

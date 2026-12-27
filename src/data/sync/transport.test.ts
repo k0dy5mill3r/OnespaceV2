@@ -20,6 +20,7 @@ type Shared = Map<string, { bytes: Uint8Array; modifiedAt: number }>;
 let clock = 1;
 const folderOn = (shared: Shared, files: Platform['files']): FolderAdapter => ({
   pick: async () => ({ id: '1', name: 'OneDrive' }),
+  release: async () => undefined,
   async list(_, dir) {
     const prefix = dir && `${dir}/`;
     return [...shared].filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/')).map(([k, v]) => ({ name: k.slice(prefix.length), size: v.bytes.length, modifiedAt: v.modifiedAt }));

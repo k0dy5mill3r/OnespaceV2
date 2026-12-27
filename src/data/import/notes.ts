@@ -7,6 +7,7 @@ import { pageTree, tidyContainers } from '../pages';
 import { insert, nextSort, type Store } from '../store';
 import { parseEnex, parseHtml } from './html';
 import { cleanImportedTitle, decodePath, encodePath, extensionOf, IMAGE_EXTENSIONS, mdBlock, parseMarkdown, type MdBlock, type MdNote } from './markdown';
+import { sanitizeHtml } from './sanitize';
 import { dataPicture, decodeHtml, isOneNote, openMht, savedPages, type SavedPage } from './onenote';
 
 const NOTE_EXTENSIONS = ['md', 'markdown', 'txt', 'html', 'htm'];
@@ -139,14 +140,16 @@ export function parseKeep(json: string): KeepNote | null {
   };
 }
 
-const htmlNote = (html: string): MdNote => ({
-  blocks: parseHtml(html), images: [...html.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => decodePath(m[1]!)), frontMatter: {},
-});
+const htmlNote = (dirty: string): MdNote => {
+  const html = sanitizeHtml(dirty);
+  return { blocks: parseHtml(html), images: [...html.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => decodePath(m[1]!)), frontMatter: {} };
+};
 
 /** The colors' names in front matter that Onespace wrote. */
 const COLOR_NAMES = ['iris', 'rose', 'amber', 'fern', 'sky', 'teal', 'cocoa', 'slate'];
 
-interface DraftPage {
+/** A page an import will make. */
+export interface DraftPage {
   id: string;
   title: string;
   icon: string | null;
@@ -154,11 +157,13 @@ interface DraftPage {
   children: DraftPage[];
   blocks: Block[];
   items: NoteItem[];
+  /** Handwriting, as stored in `pages.ink`. */
+  ink: string;
   coverColor: number | null;
   isFavorite: boolean;
 }
-const draft = (title: string, more: Partial<DraftPage> = {}): DraftPage => ({
-  id: newId(), title, icon: null, folder: false, children: [], blocks: [], items: [], coverColor: null, isFavorite: false, ...more,
+export const draft = (title: string, more: Partial<DraftPage> = {}): DraftPage => ({
+  id: newId(), title, icon: null, folder: false, children: [], blocks: [], items: [], ink: '', coverColor: null, isFavorite: false, ...more,
 });
 
 /**
@@ -355,7 +360,8 @@ export async function importNotes(store: Store, platform: Platform, sources: rea
   return { ...result, notebookId: root.id };
 }
 
-function rowsFor(root: DraftPage, sortOrder: number, result: ImportResult): SqlStatement[] {
+/** The rows for a new notebook, its pages, and the links to them. `result` counts the notes. */
+export function rowsFor(root: DraftPage, sortOrder: number, result: ImportResult): SqlStatement[] {
   const out: SqlStatement[] = [];
   const links: SqlStatement[] = [];
   const now = Date.now();
@@ -364,7 +370,7 @@ function rowsFor(root: DraftPage, sortOrder: number, result: ImportResult): SqlS
     out.push(
       insert('pages', {
         id: page.id, folderId: null, parentId, title: page.title, icon: page.icon, coverColor: page.coverColor, isFavorite: page.isFavorite, trashedAt: null,
-        sortOrder: sort, createdAt: now, updatedAt: now, ink: '', paper: 'BLANK', items: encodeItems(page.items), isFolder: page.folder && parentId !== null, projectId: null,
+        sortOrder: sort, createdAt: now, updatedAt: now, ink: page.ink, paper: 'BLANK', items: encodeItems(page.items), isFolder: page.folder && parentId !== null, projectId: null,
       }),
     );
     const linked = new Set(page.blocks.map((b) => b.childPageId));

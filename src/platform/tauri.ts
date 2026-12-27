@@ -6,10 +6,10 @@ import { TrayIcon } from '@tauri-apps/api/tray';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { BaseDirectory, copyFile, exists, mkdir, readDir, readFile, remove, rename, stat, writeFile } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, copyFile, exists, mkdir, open as openFile, readDir, readFile, remove, rename, stat, writeFile } from '@tauri-apps/plugin-fs';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { bindable, cloudAddress, createRunningScheduler, hasExtension, nearbyAddress, safePath, storedName, webAddress } from './shared';
+import { bindable, cloudAddress, createRunningScheduler, hasExtension, nearbyAddress, pageAddress, safePath, storedName, webAddress } from './shared';
 import type { CloudReply, PeerReply, PeerRequest, Platform, TrayOptions } from './types';
 
 /** Windows and macOS. SQLite and zip work happens in Rust (src-tauri/src/db.rs and archive.rs). */
@@ -109,6 +109,30 @@ export function createTauriPlatform(): Platform {
         await copyAll(root, '');
         return { name: nameOf(root), files };
       },
+      async *readChunks(path) {
+        const file = await openFile(safePath(path), { ...base, read: true });
+        try {
+          for (;;) {
+            const buffer = new Uint8Array(1 << 20);
+            const count = await file.read(buffer);
+            if (!count) return;
+            yield buffer.subarray(0, count);
+          }
+        } finally {
+          await file.close();
+        }
+      },
+      async writeChunks(path, chunks) {
+        await makeParent(path);
+        const file = await openFile(path, { ...base, write: true, create: true, truncate: true });
+        try {
+          for await (const chunk of chunks) {
+            for (let done = 0; done < chunk.length; ) done += await file.write(chunk.subarray(done));
+          }
+        } finally {
+          await file.close();
+        }
+      },
       async exportFile(from, suggestedName) {
         const target = await save({ defaultPath: suggestedName });
         if (!target) return false;
@@ -174,6 +198,8 @@ export function createTauriPlatform(): Platform {
       copyIn: (folder, path, to) => invoke('folder_copy_in', { folder, path, to }),
       copyOut: (from, folder, path) => invoke('folder_copy_out', { from, folder, path }),
       remove: (folder, path) => invoke('folder_remove', { folder, path }),
+      // A path: there's no access to give up.
+      release: async () => undefined,
     },
     peers: {
       async serve(port, answer) {
@@ -218,6 +244,16 @@ export function createTauriPlatform(): Platform {
     },
     calendars: null,
     handwriting: null,
+    // Windows Credential Manager, the macOS Keychain (src-tauri/src/security.rs).
+    secrets: {
+      get: (name) => invoke<string | null>('secret_get', { name }),
+      set: (name, value) => invoke('secret_set', { name, value }),
+    },
+    biometric: navigator.userAgent.includes('Mac')
+      ? null
+      : { available: () => invoke<boolean>('hello_available'), verify: (reason) => invoke<boolean>('hello_verify', { reason }) },
+    // Windows leaves the window out of captures (WDA_EXCLUDEFROMCAPTURE), macOS out of screen sharing.
+    protectScreen: (on) => getCurrentWindow().setContentProtected(on),
     notifications: {
       survivesExit: false,
       onAction: null,
@@ -229,5 +265,10 @@ export function createTauriPlatform(): Platform {
       ...createRunningScheduler((n) => sendNotification({ id: n.id, title: n.title, body: n.body })),
     },
     openUrl: (url) => openUrl(webAddress(url)),
+    // Rust asks for it, so the site's CORS rules don't apply.
+    webPage: async (url) => {
+      const address = pageAddress(url);
+      return address ? invoke<string | null>('web_page', { url: address }).catch(() => null) : null;
+    },
   };
 }

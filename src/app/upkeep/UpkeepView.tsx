@@ -7,15 +7,16 @@ import {
   ASSET_PHOTOS, CATEGORY_LABELS, completeTask, countdownText, draftTask, dueDateText, GENERAL_ID, intervalLabel, itemLine, LOG_COLORS, LOG_LABELS, quickTasks, saveLog, setAssetIcon, upkeepItems,
   type DueStatus, type DueTask, type UpkeepItem,
 } from '../../data/upkeep';
+import { nearnessOf } from '../../data/countdowns';
 import { askForAlerts } from '../alerts';
-import { IconButtonTile, IconTile, type IconChoice } from '../iconPicker';
+import { IconButtonTile, IconFace, type IconChoice } from '../iconPicker';
 import { useLayout } from '../layout';
 import { go, hrefFor } from '../router';
 import { useData, useNow, useSession, type Session } from '../session';
 import { confirm, contextMenu, menuButton, report, run, show, toast, type MenuEntry } from '../ui/host';
 import { Icon, type IconName } from '../ui/Icon';
 import { Button, Drawer, IconButton } from '../ui/overlays';
-import { accent, Bar, Body, Choices, DateInput, Empty, Field, Form, NumberInput, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile, Toggle } from '../ui/parts';
+import { accent, Bar, Body, Choices, DateInput, Empty, Field, Form, NEAR_COLORS, NearCard, nearGrid, NumberInput, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile, Toggle } from '../ui/parts';
 
 export const STATUS_COLORS: Record<DueStatus, string> = { OVERDUE: 'var(--color-error)', TODAY: accent(2), SOON: accent(2), LATER: accent(3) };
 const ICONS: Record<AssetCategory, string> = { APPLIANCE: '🧺', HVAC: '🌡️', PLUMBING: '🚰', ELECTRICAL: '💡', ROOF_EXTERIOR: '🏠', YARD: '🌳', VEHICLE: '🚗', SAFETY: '🧯', OTHER: '📦' };
@@ -366,28 +367,18 @@ export function UpkeepView({ id }: { id: string | null }) {
               </Empty>
             ) : (
               <Section title="Items" count={items.length} action={<TextButton icon="plus" onClick={newAsset}>New item</TextButton>}>
-                <nav aria-label="Items" className="-mx-2">
+                <nav aria-label="Items" className={nearGrid}>
                   {items.map((i) => {
-                    // The most urgent one. The rest are counted, so none is a surprise.
+                    // The most urgent one, its date and how far along its interval is. The rest are counted, so none is a surprise.
                     const [next, ...others] = i.tasks;
+                    const tone = !next ? 'later' : next.status === 'OVERDUE' ? 'late' : next.status === 'LATER' ? nearnessOf(next.daysUntil) : 'week';
                     return (
-                    <a key={i.id} href={hrefFor('upkeep', i.id)} aria-current={i === item ? 'page' : undefined} className={rowClass(i === item)} onContextMenu={contextMenu(() => itemMenu(session, i))}>
-                      <IconTile icon={iconOf(icons, i.asset)} dir={ASSET_PHOTOS} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{i.name}</span>
-                        <span className="block truncate text-sm text-on-surface-variant">{itemLine(i)}</span>
-                        {next && (
-                          <span className="mt-1 block text-sm">
-                            <span className="font-medium">{dueDateText(next)}</span>
-                            <span className="block truncate text-on-surface-variant">
-                              {next.task.title}
-                              {others.length > 0 && `, then ${others.length} more`}
-                            </span>
-                          </span>
-                        )}
-                      </span>
-                      {next && <Pill color={STATUS_COLORS[next.status]}>{countdownText(next)}</Pill>}
-                    </a>
+                      <NearCard
+                        key={i.id} href={hrefFor('upkeep', i.id)} selected={i === item} onContextMenu={contextMenu(() => itemMenu(session, i))}
+                        icon={<IconFace icon={iconOf(icons, i.asset)} dir={ASSET_PHOTOS} />} tint={NEAR_COLORS[tone][1]} title={i.name}
+                        line={next ? `${dueDateText(next)} · ${next.task.title}${others.length > 0 ? `, then ${others.length} more` : ''}` : itemLine(i)}
+                        pill={next ? countdownText(next) : null} tone={tone} bar={next ? next.elapsed : null}
+                      />
                     );
                   })}
                 </nav>

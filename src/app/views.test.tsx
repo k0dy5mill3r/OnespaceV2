@@ -11,7 +11,7 @@ import { newBlock, setPart, styled } from '../data/notes/content';
 import { numberAt, openNote } from '../data/notes/editor';
 import { encodeInk } from '../data/notes/ink';
 import { encodeItems } from '../data/notes/items';
-import { createPage, editPage, isContainer, pageTree, titleOf } from '../data/pages';
+import { createPage, customColor, editPage, isContainer, pageTree, titleOf } from '../data/pages';
 import { draftProject, saveProject } from '../data/projects';
 import { draftReminder, quickAdd, saveReminder } from '../data/reminders';
 import { restoreBackup } from '../data/restore';
@@ -25,6 +25,8 @@ import { sizeFor } from './layout';
 import { BlockRow, type BlockActions } from './notes/BlockRow';
 import { DEFAULT_TOOLS, InkLayer } from './notes/ink';
 import { NoteItems } from './notes/NoteItems';
+import { addContainer, menuFor, trashAndStay, trashPicked } from './notes/pageMenus';
+import { organizeState, toggleSelected } from './notes/organize';
 import { PlatformContext } from './PlatformContext';
 import { hrefFor, VIEW_IDS, type Route } from './router';
 import { SessionContext, type Session } from './session';
@@ -176,6 +178,71 @@ describe('every view', () => {
       shows(html, ['Add an event']);
       expect(html).not.toContain('Call Sam');
     }
+  });
+
+  it('stays on the notes list after adding a notebook or folder and after trashing a note', async () => {
+    const session = await open(await createWebPlatform());
+    draw(session, 'notes');
+    const book = await addContainer(session.store, null, { title: 'Garage', icon: '', coverColor: 2 });
+    const folder = await addContainer(session.store, session.store.get().pages.find((p) => p.id === book)!, { title: 'Tools', icon: '', coverColor: 2 });
+    expect(location.hash).toBe(hrefFor('notes'));
+    expect(draw(session, 'notes')).toContain('Garage');
+    expect(session.store.get().pages.find((p) => p.id === folder)).toMatchObject({ parentId: book, isFolder: true });
+    // Trashing the open note shows the main list, not the trash.
+    const note = await createPage(session.store, { parentId: folder, title: 'Drill' });
+    draw(session, 'notes', note);
+    await trashAndStay(session.store, session.store.get().pages.find((p) => p.id === note)!);
+    expect(location.hash).toBe(hrefFor('notes'));
+    // Trashing one that isn't open leaves the view as it is.
+    const other = await createPage(session.store, { parentId: book, title: 'Saw' });
+    draw(session, 'notes', book);
+    await trashAndStay(session.store, session.store.get().pages.find((p) => p.id === other)!);
+    expect(location.hash).toBe(hrefFor('notes', book));
+  });
+
+  it('trashes every picked note at once, lets go of them, and stays on the notes list', async () => {
+    const session = await open(await createWebPlatform());
+    const { store } = session;
+    const book = await createPage(store, { parentId: null, title: 'Garage' });
+    const [a, b, c, keep] = await Promise.all(['Drill', 'Saw', 'Sander', 'Keep'].map((title) => createPage(store, { parentId: book, title })));
+    const inside = await createPage(store, { parentId: a!, title: 'Bits' });
+    draw(session, 'notes', b);
+    const page = (id: string) => store.get().pages.find((p) => p.id === id)!;
+    for (const id of [a!, b!, c!]) toggleSelected(store.get().pages, id, null);
+    const trash = menuFor(session, page(c!)).find((e) => e && e !== '-' && e.label.startsWith('Delete selected'));
+    expect(trash && trash !== '-' && trash.label).toBe('Delete selected (3)');
+    const write = vi.spyOn(store, 'write');
+    await trashPicked(store, [page(a!), page(inside), page(b!), page(c!)]);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect([a, b, c, inside].map((id) => page(id!).trashedAt !== null)).toEqual([true, true, true, true]);
+    expect(page(keep!).trashedAt).toBeNull();
+    expect(organizeState().selected.size).toBe(0);
+    // The open note went with them: the main list shows, not the trash.
+    expect(location.hash).toBe(hrefFor('notes'));
+  });
+
+  it('shows the tree with one icon per row, counts and guides, the breadcrumb, and countdowns as tiles', async () => {
+    const session = await open(await createWebPlatform());
+    const { store } = session;
+    const book = await createPage(store, { parentId: null, title: 'Abundant Life' });
+    const folder = await createPage(store, { parentId: book, title: 'Archive Projects', folder: true });
+    const note = await createPage(store, { parentId: folder, title: 'Project - Sound Clean Up' });
+    await editPage(store, folder, { coverColor: customColor('#123456') });
+    await editPage(store, book, { coverColor: 9 });
+    const html = draw(session, 'notes', note);
+    shows(html, ['Abundant Life', 'Archive Projects', 'Project - Sound Clean Up', '🎛️', '🚀', 'Change icon & color of Archive Projects']);
+    // The notebook's journal is drawn in the same color as its bar.
+    expect(html).not.toContain('📓');
+    expect(html).toContain('stop-color:color-mix(in srgb, var(--color-accent-9) 50%, white)');
+    expect(html).toContain('aria-label="1 note"');
+    expect(html).toContain('#123456');
+    expect(html).toContain('var(--color-accent-9)');
+    expect(html).toMatch(/aria-current="page"[^>]*>Project - Sound Clean Up</);
+    await store.write([insert('countdowns', { id: 'soon', title: 'Dune part 3', emoji: '🎬', colorIndex: 4, targetAt: addDays(startOfDay(Date.now()), 1), allDay: true, repeat: 'NONE', notes: '', remindMinutesBefore: null, pinned: false, createdAt: 0, holiday: null })]);
+    const tiles = draw(session, 'countdowns');
+    shows(tiles, ['Dune part 3', 'Tomorrow']);
+    expect(tiles).toContain('#6366F1');
+    expect(tiles).toContain('h-[68px]');
   });
 
   it('lists a favorite notebook once', async () => {

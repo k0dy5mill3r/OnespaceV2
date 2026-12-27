@@ -1,27 +1,29 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { newId, type BlockType, type Page, type PaperStyle } from '../../data/model';
 import { relativeTime, formatDate } from '../../data/dates';
-import { hiddenIn, isClosed, NOTE_IMAGES, spanOf, styleOf } from '../../data/notes/content';
+import { hiddenIn, isClosed, LINK_PENDING, NOTE_IMAGES, spanOf, styleOf } from '../../data/notes/content';
 import { isTextual, middleOf, numberAt, openNote, type NoteEditor } from '../../data/notes/editor';
 import { boundsOf, HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, INK_COLORS, inkBottom, inkColor, PEN_WIDTHS, type Stroke } from '../../data/notes/ink';
 import type { NoteItem } from '../../data/notes/items';
 import { normalizeUrl } from '../../data/notes/links';
-import { createPage, editPage, isContainer, pageTree, tintOf, titleOf } from '../../data/pages';
+import { pickedFiles, picturesAsHtml, picturesFromHtml, rememberedPictures, rememberPictures, toggled } from '../../data/notes/pictureClipboard';
+import { createPage, editPage, isContainer, pageTree, titleOf } from '../../data/pages';
 import { projectTitle } from '../../data/projects';
 import { useDark, useLayout } from '../layout';
 import { pickPictures, storePicture } from '../pictures';
 import { go, hrefFor } from '../router';
 import { keepPending, useAutoForm, useData, useNow, useSession } from '../session';
-import { menuButton, report, run, show, toast } from '../ui/host';
+import { menuButton, openMenu, report, run, show, toast } from '../ui/host';
 import { Icon } from '../ui/Icon';
 import { Button, Dialog, IconButton } from '../ui/overlays';
-import { accent, Bar, TextInput } from '../ui/parts';
+import { Bar, pageAccent, TextInput } from '../ui/parts';
 import { BlockRow, blockMenu, PageLink, type BlockActions } from './BlockRow';
 import { BLOCK_OPTIONS, TEXT_OPTIONS } from './blockStyles';
 import { DEFAULT_TOOLS, InkLayer, type ToolName, type Tools } from './ink';
-import { NoteItems } from './NoteItems';
+import { itemMenu, NoteItems, pictureAt } from './NoteItems';
 import { toTextDialog } from './ToText';
-import { drawingOpened, editLook, noteMenu, opensDrawing, trash } from './pageMenus';
+import { drawingOpened, noteMenu, opensDrawing, trash } from './pageMenus';
+import { customizeLook } from './IconColor';
 import { savePdf } from './pdf';
 import { toMarkdown } from '../../data/export/markdown';
 
@@ -75,13 +77,15 @@ export function NoteView({ page }: { page: Page }) {
               </a>
             )}
             {path.map((p, i) => (
-              <span key={p.id} className="flex min-w-0 items-center gap-1">
-                {i > 0 && <Icon name="right" size={14} />}
-                <a href={hrefFor('notes', p.id)} className="truncate rounded-md hover:text-on-surface">
+              <span key={p.id} className="flex min-w-0 shrink items-center gap-1">
+                {(i > 0 || project) && <span aria-hidden className="shrink-0">›</span>}
+                <a href={hrefFor('notes', p.id)} title={`Open ${titleOf(p)}`} className="truncate rounded-md px-0.5 hover:bg-card-hover hover:text-on-surface">
                   {titleOf(p)}
                 </a>
               </span>
             ))}
+            {(path.length > 0 || project) && <span aria-hidden className="shrink-0">›</span>}
+            <span aria-current="page" className="min-w-0 shrink-[2] truncate font-medium text-on-surface">{titleOf({ ...page, title: value.title })}</span>
           </nav>
         }
       >
@@ -118,41 +122,30 @@ export function NoteView({ page }: { page: Page }) {
  * Adding an icon and choosing the page's color sit above the title, shown on hover where there's a mouse.
  */
 function Plate({ page, children }: { page: Page; children: ReactNode }) {
-  const { store } = useSession();
   const { pages } = useData();
   const now = useNow();
-  const [picking, setPicking] = useState(false);
-  const tint = accent(tintOf(page));
+  const tint = pageAccent(page);
   const inside = pages.filter((p) => p.parentId === page.id && p.trashedAt === null).length;
-  const swatch = (color: number | null) => (
-    <button
-      key={color} type="button" aria-label={color === null ? 'Automatic color' : `Color ${color + 1}`} aria-pressed={page.coverColor === color} onClick={run(() => editPage(store, page.id, { coverColor: color }))}
-      className={`grid size-7 shrink-0 place-items-center rounded-full border-on-surface text-[10px] font-semibold text-white ${page.coverColor === color ? 'border-[3px]' : ''}`} style={{ background: accent(tintOf({ ...page, coverColor: color })) }}
-    >
-      {color === null && 'Auto'}
-    </button>
-  );
   const quiet = 'flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm text-on-surface-variant hover:bg-card-hover hover:text-on-surface';
   return (
     <div className="group/plate mx-auto w-full max-w-[840px] px-5 pt-8 pb-4">
       {page.icon && (
-        <button type="button" aria-label="Change icon" onClick={() => editLook(page)} className="-ml-1 grid size-[78px] place-items-center rounded-tile text-[64px] leading-none hover:bg-card-hover">
+        <button type="button" aria-label="Change icon & color" onClick={() => customizeLook(page)} className="-ml-1 grid size-[78px] place-items-center rounded-tile text-[64px] leading-none hover:bg-card-hover">
           {page.icon}
         </button>
       )}
-      <div className={`flex flex-wrap gap-1 py-1 ${picking ? '' : 'pointer-fine:opacity-0 pointer-fine:group-hover/plate:opacity-100 pointer-fine:focus-within:opacity-100'}`}>
+      <div className="flex flex-wrap gap-1 py-1 pointer-fine:opacity-0 pointer-fine:group-hover/plate:opacity-100 pointer-fine:focus-within:opacity-100">
         {!page.icon && (
-          <button type="button" onClick={() => editLook(page)} className={quiet}>
+          <button type="button" onClick={() => customizeLook(page)} className={quiet}>
             <Icon name="star" size={16} />
             Add icon
           </button>
         )}
-        <button type="button" aria-expanded={picking} onClick={() => setPicking(!picking)} className={quiet}>
+        <button type="button" onClick={() => customizeLook(page)} className={quiet}>
           <span aria-hidden className="size-3.5 rounded-full" style={{ background: tint }} />
           Color
         </button>
       </div>
-      {picking && <div className="flex flex-wrap gap-2 px-1 pb-2">{[null, 0, 1, 2, 3, 4, 5, 6, 7].map(swatch)}</div>}
       <div className="flex px-1">{children}</div>
       <p className="mt-1 truncate px-1 text-sm text-on-surface-variant">
         {[`Started ${formatDate(page.createdAt)}`, `edited ${relativeTime(page.updatedAt, now)}`, inside > 0 && `${inside} ${inside === 1 ? 'page' : 'pages'} inside`].filter(Boolean).join('  ·  ')}
@@ -173,6 +166,21 @@ const SLIDING = 'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrol
 
 /** Lines on the page, without those in closed toggles. */
 const SHOWN = '[data-block]:not([hidden])';
+
+/** A stored picture as a PNG, the one image kind every clipboard takes. Null when it can't be decoded. */
+async function toPng(bytes: Uint8Array): Promise<Blob | null> {
+  try {
+    const bitmap = await createImageBitmap(new Blob([bytes as BlobPart]));
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return await new Promise((done) => canvas.toBlob(done, 'image/png'));
+  } catch {
+    return null;
+  }
+}
 
 // Kept from note to note.
 let lastTools = DEFAULT_TOOLS;
@@ -234,20 +242,114 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
   }, [hasFree, measure]);
 
   const nests = page.projectId === null;
+  /** Pictures picked with Ctrl/Cmd+click (block ids). The ref lets the stable `actions` read the current ones. */
+  const [pics, setPicsState] = useState<string[]>([]);
+  const picsRef = useRef<string[]>([]);
+  const setPics = useCallback((next: string[]) => {
+    picsRef.current = next;
+    setPicsState(next);
+  }, []);
   const actions = useMemo<BlockActions>(() => {
-    const addPictures = (afterId: string | null, files: string[]) => {
+    const addPictures = (afterId: string | null, files: readonly string[]) => {
       let after = afterId;
+      // Each insert after the previous one keeps the order. `placed` stops a file already added here from being matched again.
+      const placed = new Set<string>();
       for (const file of files) {
         editor.insert(after, 'IMAGE', file);
-        after = editor.get().blocks.find((b) => b.type === 'IMAGE' && b.text === file)?.id ?? after;
+        const blocks = editor.get().blocks;
+        const start = after === null ? -1 : blocks.findIndex((b) => b.id === after);
+        const made = blocks.slice(start + 1).find((b) => b.type === 'IMAGE' && b.text === file && !placed.has(b.id));
+        if (made) placed.add(made.id);
+        after = made?.id ?? after;
       }
     };
+    /** Only files that are still stored, so a paste never leaves a broken picture. */
+    const stored = async (files: readonly string[]) => {
+      const there = new Set(await platform.files.list(NOTE_IMAGES));
+      return files.filter((f) => there.has(f));
+    };
+    const pasteFiles = (afterId: string | null, files: readonly string[]) =>
+      stored(files).then((ok) => {
+        if (ok.length === 0) return toast('Those pictures are no longer here.');
+        addPictures(afterId, ok);
+        toast(ok.length === 1 ? 'Pasted the picture' : `Pasted ${ok.length} pictures`);
+      }, report);
+    const pickedBlocks = () => {
+      const ids = new Set(picsRef.current);
+      return editor.get().blocks.filter((b) => b.type === 'IMAGE' && ids.has(b.id));
+    };
     return {
+      picked: () => pickedBlocks().map((b) => b.id),
+      togglePicture: (id) => setPics(toggled(picsRef.current, id)),
+      clearPictures: () => picsRef.current.length > 0 && setPics([]),
+      copyPictures(block) {
+        const all = editor.get().blocks;
+        const files = pickedFiles(all, picsRef.current.includes(block.id) ? pickedBlocks().map((b) => b.id) : [block.id]);
+        if (files.length === 0) return;
+        rememberPictures(files);
+        const toast_ = () => toast(files.length === 1 ? 'Copied the picture' : `Copied ${files.length} pictures`);
+        (async () => {
+          const html = new Blob([picturesAsHtml(files)], { type: 'text/html' });
+          const plain = new Blob([`${files.length} picture${files.length === 1 ? '' : 's'}`], { type: 'text/plain' });
+          // The first picture goes along as a real image for other apps.
+          const png = await platform.files.read(`${NOTE_IMAGES}/${files[0]}`).then((bytes) => toPng(bytes), () => null);
+          try {
+            await navigator.clipboard.write([new ClipboardItem(png ? { 'text/html': html, 'text/plain': plain, 'image/png': png } : { 'text/html': html, 'text/plain': plain })]);
+          } catch {
+            // A system that won't take both: the pictures still paste into Onespace from its own memory.
+            await navigator.clipboard.write([new ClipboardItem({ 'text/html': html, 'text/plain': plain })]).catch(() => undefined);
+          }
+        })().then(toast_, toast_);
+      },
+      deletePictures() {
+        const ids = pickedBlocks().map((b) => b.id);
+        setPics([]);
+        if (ids.length > 0) editor.removeLines(new Set(ids));
+      },
+      pasteFiles,
+      paste(afterId) {
+        (async () => {
+          let items: ClipboardItems | null = null;
+          try {
+            items = await navigator.clipboard.read();
+          } catch {
+            // Where the clipboard can't be read, what Onespace copied last is still here.
+            const mine = rememberedPictures();
+            if (mine.length > 0) return pasteFiles(afterId, mine);
+            const text = await navigator.clipboard.readText().catch(() => '');
+            return text.trim() ? editor.insertText(afterId, text) : toast('Nothing to paste');
+          }
+          for (const item of items) {
+            if (!item.types.includes('text/html')) continue;
+            const own = picturesFromHtml(await (await item.getType('text/html')).text());
+            if (own) return pasteFiles(afterId, own);
+          }
+          const bytes: Uint8Array[] = [];
+          for (const item of items) {
+            const kind = item.types.find((t) => t.startsWith('image/'));
+            if (kind) bytes.push(new Uint8Array(await (await item.getType(kind)).arrayBuffer()));
+          }
+          if (bytes.length > 0) {
+            const added: string[] = [];
+            for (const b of bytes) {
+              const picture = await storePicture(platform, b, NOTE_IMAGES);
+              if (picture) added.push(picture.file);
+            }
+            return addPictures(afterId, added);
+          }
+          for (const item of items) {
+            if (!item.types.includes('text/plain')) continue;
+            const text = await (await item.getType('text/plain')).text();
+            if (text.trim()) return editor.insertText(afterId, text);
+          }
+          toast('Nothing to paste');
+        })().catch(report);
+      },
       focused: setFocusedId,
       applyFocus,
       insert(afterId, type) {
         if (type === 'IMAGE') pickPictures(platform, NOTE_IMAGES).then((added) => addPictures(afterId, added.map((p) => p.file))).catch(report);
-        else if (type === 'LINK') show((close) => <LinkDialog close={close} onAdd={(url) => editor.insert(afterId, 'LINK', url)} />);
+        else if (type === 'LINK') show((close) => <LinkDialog close={close} onAdd={(url) => editor.insert(afterId, 'LINK', url, LINK_PENDING)} />);
         else if (type === 'PAGE') {
           run(async () => {
             const id = newId();
@@ -293,7 +395,8 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
         editor.remove(block.id);
       },
     };
-  }, [editor, platform, applyFocus, session, store, nests]);
+  }, [editor, platform, applyFocus, session, store, nests, setPics]);
+  const shownPics = pics.filter((id) => blocks.some((b) => b.id === id));
 
   const addTextBox = () => {
     if (!items || !sheet.current || !scroller.current) return;
@@ -406,6 +509,25 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
     }
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (shownPics.length > 0 && !drawing && !picking) {
+      const command = (event.ctrlKey || event.metaKey) && !event.altKey ? event.key.toLowerCase() : '';
+      const typing = event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement;
+      const anchor = blocks.find((b) => b.id === shownPics[0]);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        return setPics([]);
+      }
+      if (!typing && anchor) {
+        if (event.key === 'Delete' || event.key === 'Backspace') {
+          event.preventDefault();
+          return actions.deletePictures();
+        }
+        if (command === 'c') {
+          event.preventDefault();
+          return actions.copyPictures(anchor);
+        }
+      }
+    }
     if (picking) return onLinesKey(event);
     // Shift+arrows past the start or end of a line's text go on to pick whole lines, as a drag across them does.
     const grow = shiftArrow(event);
@@ -502,6 +624,13 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
               />
             </div>
             <History editor={editor} />
+            {shownPics.length > 0 && (
+              <div className="ml-auto flex shrink-0 items-center gap-0.5" role="group" aria-label="Selected pictures">
+                <span className="rounded-full bg-primary/15 px-3 py-1 text-sm font-semibold">{shownPics.length} selected</span>
+                <IconButton icon="copy" label={`Copy images (${shownPics.length})`} onClick={() => actions.copyPictures(blocks.find((b) => b.id === shownPics[0])!)} />
+                <IconButton icon="trash" label={`Delete selected images (${shownPics.length})`} onClick={actions.deletePictures} />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -511,6 +640,22 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
         <div
           ref={sheet} data-sheet className={`relative mx-auto w-full max-w-[840px] pt-3 ${drawing ? 'cursor-crosshair select-none [&_textarea]:pointer-events-none' : ''}`}
           style={{ ...PAPER[page.paper], minHeight: `calc(${bottom}px + 45vh)`, touchAction: drawing && finger ? 'none' : 'pan-x pan-y' }}
+          onContextMenuCapture={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            const hit = drawing && items ? pictureAt(items, e.clientX - box.left, e.clientY - box.top) : null;
+            if (!hit) {
+              // Away from any line: the page itself offers Paste, after the line being written (or the last).
+              const target = e.target as HTMLElement;
+              if (drawing || target.closest('[data-block],[data-item],textarea')) return;
+              e.preventDefault();
+              e.stopPropagation();
+              openMenu({ x: e.clientX, y: e.clientY }, [{ label: 'Paste', icon: 'down', hint: 'Ctrl V', onSelect: () => actions.paste(focusedId ?? blocks.at(-1)?.id ?? null) }]);
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            openMenu({ x: e.clientX, y: e.clientY }, itemMenu(editor, hit, putInText));
+          }}
         >
           <div
             ref={list} tabIndex={-1} aria-label={picking ? `${pickedLines.length} lines selected: Delete removes them, Ctrl+C copies them` : undefined}
@@ -519,7 +664,7 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
           >
             {blocks.map((b, i) => (
               <BlockRow
-                key={b.id} editor={editor} block={b} actions={actions} hidden={hidden.has(b.id)} picked={pickedIds.has(b.id)} number={b.type === 'NUMBERED' ? numberAt(blocks, i) : 0} alone={blocks.length === 1 && !hasFree}
+                key={b.id} editor={editor} block={b} actions={actions} hidden={hidden.has(b.id)} picked={pickedIds.has(b.id)} pictureOn={pics.includes(b.id)} number={b.type === 'NUMBERED' ? numberAt(blocks, i) : 0} alone={blocks.length === 1 && !hasFree}
                 child={b.childPageId === null ? undefined : pages.find((p) => p.id === b.childPageId && p.trashedAt === null)}
               />
             ))}

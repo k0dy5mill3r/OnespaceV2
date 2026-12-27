@@ -3,6 +3,7 @@ mod cloud;
 mod db;
 mod folders;
 mod peer;
+mod security;
 mod storage;
 
 use std::{
@@ -162,9 +163,14 @@ pub fn run() {
             peer::peer_reply,
             peer::peer_request,
             cloud::cloud_request,
+            cloud::web_page,
             cloud::sign_in_listen,
             cloud::sign_in_wait,
             cloud::sign_in_cancel,
+            security::secret_get,
+            security::secret_set,
+            security::hello_available,
+            security::hello_verify,
         ])
         .build(tauri::generate_context!())
         .expect("Onespace could not start")

@@ -186,7 +186,7 @@ function CountdownsTab({ route }: { route: Route }) {
   const related = ahead.filter((c) => mentions(subject, c.title));
   const others = ahead.filter((c) => !related.includes(c)).slice(0, RECENT);
   const grid = (list: Countdown[]) => (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid gap-2">
       {list.map((c) => (
         <CountdownCard key={c.id} countdown={c} />
       ))}

@@ -29,6 +29,23 @@ export function webAddress(url: string): string {
   return url;
 }
 
+/** A page whose title may be looked up: on the internet, not this device or the local network. The same rule as `page_address` in cloud.rs. */
+export function pageAddress(url: string): string | null {
+  if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) return null;
+  const { hostname: host, username, password } = new URL(url);
+  const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
+  const [a, b] = v4 ? [Number(v4[1]), Number(v4[2])] : [-1, -1];
+  const local = host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.startsWith('[') || !host.includes('.') ||
+    a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  return local || username || password ? null : url;
+}
+/** At most this much of a page is read for its title. */
+export const PAGE_HEAD = 512 << 10;
+export const pageHead = (html: string): string => {
+  const end = html.search(/<\/head\s*>/i);
+  return html.slice(0, Math.min(end >= 0 ? end : html.length, PAGE_HEAD));
+};
+
 /** "host:port", if that can only be on the local network or a tailnet. */
 export function nearbyAddress(address: string): string {
   const [, name, v6, port] = /^(?:([\w.-]+)|\[([\da-f:]+)\]):(\d{1,5})$/i.exec(address) ?? [];

@@ -2,6 +2,7 @@ package app.onespace.device;
 
 import android.content.ContentResolver;
 import android.content.Intent;
+import android.content.UriPermission;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
@@ -29,11 +30,13 @@ final class Folders {
     }
 
     JSObject keep(Uri tree) throws IOException {
+        boolean held = false;
+        for (UriPermission p : resolver.getPersistedUriPermissions()) held |= p.getUri().equals(tree) && p.isWritePermission();
         resolver.takePersistableUriPermission(tree, READ_WRITE);
         Uri root = root(tree);
         try (Cursor c = resolver.query(root, new String[] { Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
             String name = c != null && c.moveToFirst() ? c.getString(0) : null;
-            return new JSObject().put("id", tree.toString()).put("name", name != null ? name : "Folder");
+            return new JSObject().put("id", tree.toString()).put("name", name != null ? name : "Folder").put("held", held);
         }
     }
 
@@ -115,14 +118,26 @@ final class Folders {
 
     JSObject list(String id, String dir) throws IOException {
         JSArray files = new JSArray();
+        JSArray dirs = new JSArray();
         Uri at = folder(id, dir, false);
         if (at != null) {
             children(at, (e) -> {
-                if (!e.isFolder) files.put(new JSObject().put("name", e.name).put("size", e.size).put("modifiedAt", e.modifiedAt));
+                if (e.isFolder) dirs.put(e.name);
+                else files.put(new JSObject().put("name", e.name).put("size", e.size).put("modifiedAt", e.modifiedAt));
                 return true;
             });
         }
-        return new JSObject().put("files", files);
+        return new JSObject().put("files", files).put("folders", dirs);
+    }
+
+    /** Gives up the lasting access a pick took. */
+    JSObject release(String id) {
+        try {
+            resolver.releasePersistableUriPermission(Uri.parse(id), READ_WRITE);
+        } catch (SecurityException e) {
+            // Already given up.
+        }
+        return new JSObject();
     }
 
     private static void copy(InputStream from, OutputStream to) throws IOException {

@@ -5,12 +5,12 @@ import { BackupScreen } from '../backup/BackupScreen';
 import { shortcut, shortcutsFor } from '../commands';
 import { DeviceCheckPanel } from '../DeviceCheckPanel';
 import { setPref, usePrefs, ZOOMS } from '../layout';
-import { ExportNotes } from '../notes/ExportNotes';
-import { openImport } from '../notes/ImportNotes';
+import { openTransfer } from '../notes/NotesTransfer';
 import { useSession } from '../session';
 import { report, run } from '../ui/host';
 import { Button } from '../ui/overlays';
 import { Bar, Body, Choices, Section, Toggle } from '../ui/parts';
+import { SecuritySection } from './SecuritySection';
 
 const THEMES = [['SYSTEM', 'Same as device'], ['LIGHT', 'Light'], ['DARK', 'Dark']] as const;
 
@@ -64,10 +64,10 @@ export function SettingsView({ id }: { id: string | null }) {
             </div>
           </Section>
         )}
-        <Section title="Import notes" action={<Button kind="soft" onClick={openImport}>Choose notes</Button>}>
-          <p className="text-on-surface-variant">From OneNote, Notion, Evernote, Google Keep, or Markdown, HTML and text files.</p>
+        <SecuritySection />
+        <Section title="Import & export" action={<Button kind="soft" onClick={openTransfer}>Open</Button>}>
+          <p className="text-on-surface-variant">Bring notes in from OneNote, Notion, Evernote, Google Keep or Markdown files, take them out as Word or Markdown, or keep a Markdown copy in a folder.</p>
         </Section>
-        <ExportNotes />
         <div ref={backup} className="space-y-6">
           <BackupScreen />
         </div>

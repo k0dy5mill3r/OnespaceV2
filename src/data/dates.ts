@@ -86,6 +86,7 @@ export const formatDate = formatter({ month: 'short', day: 'numeric', year: 'num
 export const formatDateLong = formatter({ weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 export const formatDay = formatter({ weekday: 'long', month: 'short', day: 'numeric' });
 export const formatWeekday = formatter({ weekday: 'long' });
+export const formatWeekdayShort = formatter({ weekday: 'short' });
 export const formatMonth = formatter({ month: 'long', year: 'numeric' });
 export const formatTime = formatter({ hour: 'numeric', minute: '2-digit' });
 const formatMonthDay = formatter({ month: 'short', day: 'numeric' });

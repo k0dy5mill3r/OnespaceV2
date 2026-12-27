@@ -10,7 +10,7 @@ public class OnespaceDevicePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicker
     public let identifier = "OnespaceDevicePlugin"
     public let jsName = "OnespaceDevice"
     public let pluginMethods: [CAPPluginMethod] = [
-        "pickFolder", "listFolder", "copyIn", "copyOut", "removeFile", "signIn", "cancelSignIn", "cloudRequest",
+        "pickFolder", "listFolder", "releaseFolder", "copyIn", "copyOut", "removeFile", "signIn", "cancelSignIn", "cloudRequest",
         "checkPermissions", "requestPermissions", "calendars", "events", "addEvent", "removeEvent", "openEvent"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
@@ -55,6 +55,10 @@ public class OnespaceDevicePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicker
 
     @objc func listFolder(_ call: CAPPluginCall) {
         run(call) { try self.folders.list(call.getString("folder", ""), call.getString("dir", "")) }
+    }
+
+    @objc func releaseFolder(_ call: CAPPluginCall) {
+        run(call) { self.folders.release(call.getString("folder", "")) }
     }
 
     @objc func copyIn(_ call: CAPPluginCall) {

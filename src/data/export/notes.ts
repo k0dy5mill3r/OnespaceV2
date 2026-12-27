@@ -202,11 +202,11 @@ export const exportNotePdf = (platform: Platform, page: Page, pdf: Uint8Array): 
     return { path, name: `${shareName(page)}.pdf` };
   });
 
-/** Every note outside the trash, in folders like the notebooks. */
-export const exportAllNotes = (store: Store, platform: Platform, draw: Drawing, format: 'markdown' | 'word', onProgress: (done: number, of: number) => void): Promise<boolean> =>
-  handOver(platform, async (work) => {
-    const all = filesFor(store.get().pages);
-    const wanted = format === 'word' ? all.filter((f) => !isContainer(f.page)) : all;
+/** Every note outside the trash, in folders like the notebooks. Returns how many pages (Markdown) or notes (Word), null if cancelled. */
+export async function exportAllNotes(store: Store, platform: Platform, draw: Drawing, format: 'markdown' | 'word', onProgress: (done: number, of: number) => void): Promise<number | null> {
+  const all = filesFor(store.get().pages);
+  const wanted = format === 'word' ? all.filter((f) => !isContainer(f.page)) : all;
+  const saved = await handOver(platform, async (work) => {
     const stored = await storedPictures(platform);
     const entries = new Map<string, ArchiveSource>();
     for (const [i, file] of wanted.entries()) {
@@ -224,3 +224,33 @@ export const exportAllNotes = (store: Store, platform: Platform, draw: Drawing, 
     await platform.archives.create(path, [...entries.values()]);
     return { path, name: `Onespace notes (${format === 'word' ? 'Word' : 'Markdown'}).zip` };
   });
+  return saved ? wanted.length : null;
+}
+
+export const EXPORT_FOLDER = 'Onespace Export';
+
+/** The Markdown files of `exportAllNotes`, written into an "Onespace Export" folder inside `folder`. Files already there stay. Returns how many pages. */
+export async function exportNotesToFolder(store: Store, platform: Platform, draw: Drawing, folder: string, onProgress: (done: number, of: number) => void): Promise<number> {
+  const { files, folders } = platform;
+  if (!folders) throw new Error("This system can't write to a folder.");
+  const all = filesFor(store.get().pages);
+  await files.remove(WORK_DIR);
+  try {
+    const stored = await storedPictures(platform);
+    const text = `${WORK_DIR}/page.md`;
+    for (const [i, file] of all.entries()) {
+      onProgress(i, all.length);
+      for (const entry of await markdownFiles(store, platform, draw, file, stored, WORK_DIR)) {
+        const to = `${EXPORT_FOLDER}/${entry.path}`;
+        if ('file' in entry) await folders.copyOut(entry.file, folder, to);
+        else {
+          await files.write(text, new TextEncoder().encode(entry.text));
+          await folders.copyOut(text, folder, to);
+        }
+      }
+    }
+    return all.length;
+  } finally {
+    await files.remove(WORK_DIR);
+  }
+}

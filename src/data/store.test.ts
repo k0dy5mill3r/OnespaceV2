@@ -9,7 +9,10 @@ import { cleanImportedTitle, parseMarkdown } from './import/markdown';
 import { IMPORT_DIR, importLabel, importNotes, parseKeep, readSources, resolvePath } from './import/notes';
 import { newBlock, readBlocks, readPart, setPart } from './notes/content';
 import { openNote } from './notes/editor';
-import { canMove, createPage, deleteForever, duplicateNote, movePage, pageTree, restorePage, tidyContainers, trashedPages, trashPage } from './pages';
+import { applyFixes, readForFixes, suggestFixes } from './notes/formatFixes';
+import type { Block } from './model';
+import { chosenWith, dropAt, dropsInside, picking, toggled } from '../app/notes/organize';
+import { canMove, createPage, deleteForever, duplicateNote, FOLDER_COLOR, glyphOf, groupIntoFolder, movePage, pageTree, placePages, restorePage, sortPages, tidyContainers, trashedPages, trashPage, type PageSort } from './pages';
 import { deleteProject, draftProject, ensureNote, saveProject } from './projects';
 import { completeReminder, deleteList, deleteReminder, draftReminder, quickAdd, saveReminder } from './reminders';
 import { searchNotes } from './search';
@@ -108,6 +111,157 @@ describe('pages', () => {
     expect((await searchNotes(store, 'gloss kitchen')).map((h) => h.page.title)).toEqual(['Kitchen gloss', 'Paint']);
     expect((await searchNotes(store, '50%')).map((h) => h.line)).toEqual(['Use 50% gloss in the kitchen']);
     expect(await searchNotes(store, '%')).toHaveLength(1);
+  });
+});
+
+describe('organizing notes', () => {
+  const links = async (pageId: string) =>
+    (await store.db.query<{ childPageId: string }>("SELECT childPageId FROM blocks WHERE pageId = ? AND type = 'PAGE' ORDER BY sortOrder", [pageId])).map((r) => r.childPageId);
+  const order = (parentId: string) => sortPages(store.get().pages.filter((p) => p.parentId === parentId), 'custom').map((p) => p.title);
+  let book: string;
+  let a: string, b: string, c: string;
+  beforeEach(async () => {
+    book = await createPage(store, { parentId: null, title: 'Home' });
+    a = await createPage(store, { parentId: book, title: 'A' });
+    b = await createPage(store, { parentId: book, title: 'B' });
+    c = await createPage(store, { parentId: book, title: 'C' });
+  });
+
+  it('reorders by dragging up and down, without counting as an edit', async () => {
+    const before = page(c).updatedAt;
+    expect(await placePages(store, [page(c)], book, a)).toBe(1);
+    expect(order(book)).toEqual(['C', 'A', 'B']);
+    await placePages(store, [page(c), page(a)], book, null);
+    expect(order(book)).toEqual(['B', 'C', 'A']);
+    expect(page(c).updatedAt).toBe(before);
+    // A sorted list becomes the custom order with the drop in it.
+    await placePages(store, [page(a)], book, b, ['C', 'B', 'A'].map((t) => store.get().pages.find((p) => p.title === t)!.id));
+    expect(order(book)).toEqual(['C', 'A', 'B']);
+  });
+
+  it('groups notes dropped on a note into a folder in its place', async () => {
+    const folder = (await groupIntoFolder(store, page(b), [page(c), page(a)]))!;
+    expect(page(folder)).toMatchObject({ parentId: book, isFolder: true, title: 'New folder', sortOrder: 2, icon: null, coverColor: FOLDER_COLOR });
+    expect(glyphOf(page(folder))).toBe('gold-folder');
+    expect(order(folder)).toEqual(['B', 'C', 'A']);
+    expect(await links(folder)).toEqual([b, c, a]);
+    expect(await links(book)).toEqual([folder]);
+    expect(pageTree(store.get().pages).children(book).map((p) => p.id)).toEqual([folder]);
+    // A notebook has no notebook or folder around it.
+    expect(await groupIntoFolder(store, page(book), [page(a)])).toBeNull();
+  });
+
+  it('moves notes out of a folder and into another', async () => {
+    const folder = await createPage(store, { parentId: book, title: 'Old', folder: true });
+    await placePages(store, [page(a), page(b)], folder, null);
+    expect([order(folder), await links(book)]).toEqual([['A', 'B'], [c, folder]]);
+    expect(page(a).isFolder).toBe(false);
+    await placePages(store, [page(b)], book, c);
+    expect([order(book), order(folder), await links(folder)]).toEqual([['B', 'C', 'Old'], ['A'], [a]]);
+    // A note can't be a notebook, and nothing goes inside itself.
+    expect(await placePages(store, [page(a)], null, null)).toBe(0);
+    expect(await placePages(store, [page(book)], folder, null)).toBe(0);
+  });
+
+  it('sorts by date created, date modified and title', () => {
+    const list = [
+      { ...page(a), title: 'b2', createdAt: 3, updatedAt: 1 },
+      { ...page(b), title: 'B10', createdAt: 1, updatedAt: 3 },
+      { ...page(c), title: 'a', createdAt: 2, updatedAt: 2 },
+    ];
+    const titles = (sort: PageSort) => sortPages(list, sort).map((p) => p.title);
+    expect(titles('created')).toEqual(['b2', 'a', 'B10']);
+    expect(titles('createdOldest')).toEqual(['B10', 'a', 'b2']);
+    expect(titles('modified')).toEqual(['B10', 'a', 'b2']);
+    expect(titles('title')).toEqual(['a', 'b2', 'B10']);
+  });
+
+  it('picks notes with Ctrl and finds where a drop lands', () => {
+    const picked = toggled(toggled(toggled(new Set(), a), b), a);
+    expect([...picked]).toEqual([b]);
+    const { pages } = store.get();
+    expect(chosenWith(pages, page(b), picked).map((p) => p.id)).toEqual([b]);
+    expect(chosenWith(pages, page(c), picked).map((p) => p.id)).toEqual([c]);
+    expect([0.1, 0.5, 0.9].map((f) => dropAt(pages, [page(a)], page(b), book, f))).toEqual(['before', 'into', 'after']);
+    expect(dropAt(pages, [page(a)], page(a), book, 0.5)).toBeNull();
+    expect(dropAt(pages, [page(a)], page(book), null, 0.5)).toBe('into');
+    expect(dropAt(pages, [page(a)], page(book), null, 0.1)).toBe('into');
+  });
+
+  it('drags every picked note into a folder, or into a new one, in one write', async () => {
+    const folder = await createPage(store, { parentId: book, title: 'Box', folder: true });
+    // The open note looks picked, so the first Ctrl+click picks it too; later ones only toggle.
+    let picked = picking(store.get().pages, new Set(), b, a);
+    picked = picking(store.get().pages, picked, c, a);
+    expect([...picked].sort()).toEqual([a, b, c].sort());
+    // A notebook that's open isn't picked along.
+    expect([...picking(store.get().pages, new Set(), b, book)]).toEqual([b]);
+    const list = chosenWith(store.get().pages, page(c), picked);
+    let writes = 0;
+    const merge = store.merge;
+    store.merge = (...args) => (writes++, merge(...args));
+    expect(await placePages(store, list, folder, null)).toBe(3);
+    expect(writes).toBe(1);
+    expect([a, b, c].map((id) => page(id).parentId)).toEqual([folder, folder, folder]);
+    // Onto a note: a folder with that note and all the picked ones.
+    const d = await createPage(store, { parentId: book, title: 'D' });
+    const made = (await groupIntoFolder(store, page(d), chosenWith(store.get().pages, page(a), picked)))!;
+    expect([a, b, c, d].map((id) => page(id).parentId)).toEqual([made, made, made, made]);
+    store.merge = merge;
+  });
+
+  it('drops into a folder, or a note that holds pages, instead of making a new folder', async () => {
+    const folder = await createPage(store, { parentId: book, title: 'Box', folder: true });
+    const { pages } = store.get();
+    expect(dropsInside(pages, [page(a)], page(folder))).toBe(true);
+    expect(dropsInside(pages, [page(a)], page(b))).toBe(false);
+    const sub = await createPage(store, { parentId: b, title: 'Inside B' });
+    expect(dropsInside(store.get().pages, [page(a)], page(b))).toBe(true);
+    // A folder can't go inside a note, so that drop still makes a folder.
+    expect(dropsInside(store.get().pages, [page(folder)], page(b))).toBe(false);
+    expect(await placePages(store, [page(a)], b, null)).toBe(1);
+    expect(store.get().pages.filter((p) => p.parentId === b).map((p) => p.id)).toEqual([sub, a]);
+  });
+});
+
+describe('formatting suggestions', () => {
+  const lines = (pageId: string, texts: (string | Partial<Block>)[]) => texts.map((t, i) => newBlock(pageId, i + 1, typeof t === 'string' ? { text: t } : t));
+
+  it('turns typed markers into lists, checklists, headings, quotes and dividers', () => {
+    const fixes = suggestFixes(lines('p', ['# Trip', '• Passport', '    ◦ Copy', '1) Book', '[x] Pack', '☐ Charger', '> Said so', '---', { type: 'BULLET', text: '- Doubled' }]));
+    expect(fixes.map((f) => [f.kind, f.set?.type, f.set?.text, f.set?.indent, f.set?.checked])).toEqual([
+      ['heading', 'H1', 'Trip', 0, false], ['bullet', 'BULLET', 'Passport', 0, false], ['bullet', 'BULLET', 'Copy', 1, false],
+      ['numbered', 'NUMBERED', 'Book', 0, false], ['todo', 'TODO', 'Pack', 0, true], ['todo', 'TODO', 'Charger', 0, false],
+      ['quote', 'QUOTE', 'Said so', 0, false], ['divider', 'DIVIDER', '', 0, false], ['bullet', 'BULLET', 'Doubled', 0, false],
+    ]);
+  });
+
+  it('lines up indents, removes stray spaces, joins broken lines and extra blank lines', () => {
+    const blocks = lines('p', [
+      { type: 'H2', text: 'Plan', indent: 2 }, { type: 'BULLET', text: 'One' }, { type: 'BULLET', text: 'Deep', indent: 3 },
+      'Ends  ', 'This sentence was wrapped by the', 'exporter halfway.', '', '', '', 'Last', '', '',
+    ]);
+    const fixes = suggestFixes(blocks);
+    expect(fixes.map((f) => [f.kind, f.set?.text, f.set?.indent, f.remove?.length ?? 0])).toEqual([
+      ['indent', 'Plan', 0, 0], ['indent', 'Deep', 1, 0], ['spacing', 'Ends', 0, 0],
+      ['join', 'This sentence was wrapped by the exporter halfway.', 0, 1], ['blank', undefined, undefined, 2], ['blank', undefined, undefined, 2],
+    ]);
+    // With handwriting, lines stay where they are.
+    expect(suggestFixes(blocks, true).map((f) => f.kind)).toEqual(['indent', 'indent', 'spacing']);
+    // Code, and lines that already look right, stay.
+    expect(suggestFixes(lines('p', [{ type: 'CODE', text: '  - x' }, 'Fine.', { type: 'BULLET', text: 'Ok' }]))).toEqual([]);
+  });
+
+  it('applies the chosen fixes to a note, and undoes them', async () => {
+    const book = await createPage(store, { parentId: null, title: 'Imported' });
+    const note = await createPage(store, { parentId: book, title: 'N' }, (id) => lines(id, ['• A', 'broken line that goes on and', 'on here', '', '']));
+    const { blocks, keepLines } = await readForFixes(store, note);
+    const fixes = suggestFixes(blocks, keepLines);
+    const undo = await applyFixes(store, [{ pageId: note, blocks, fixes: fixes.filter((f) => f.kind !== 'join') }]);
+    const read = async () => (await readBlocks(store.db, note)).map((b) => [b.type, b.text]);
+    expect(await read()).toEqual([['BULLET', 'A'], ['PARAGRAPH', 'broken line that goes on and'], ['PARAGRAPH', 'on here']]);
+    await undo();
+    expect(await read()).toEqual(blocks.map((b) => [b.type, b.text]));
   });
 });
 
@@ -256,6 +410,20 @@ describe('importing notes', () => {
     expect((await readBlocks(store.db, trip.id)).map((b) => b.type)).toEqual(['PARAGRAPH', 'IMAGE', 'PAGE']);
     expect(await files.list('files/note_images')).toHaveLength(1);
     expect(page(existing)).toEqual(before);
+  });
+
+  it('brings in a picked folder with sub-folders as nested pages', async () => {
+    const { files } = platform;
+    // As importFolder leaves it: the folder's own files, by their paths inside it.
+    const names = ['Read me.md', 'Recipes/Soup.md', 'Recipes/Cakes/Lemon.md', 'Recipes/Cakes/Carrot.txt', 'Work/2024/Q1/Plan.md'];
+    for (const name of names) await files.write(`${IMPORT_DIR}/${name}`, new TextEncoder().encode(`# ${name}\n\nText`));
+    const scale = async (bytes: Uint8Array) => ({ bytes, extension: 'png' as const, aspect: 1 });
+    const result = await importNotes(store, platform, await readSources(platform, names), 'Vault', scale);
+    expect(result).toMatchObject({ notes: 5, skipped: 0 });
+    const tree = pageTree(store.get().pages);
+    const shape = (id: string): unknown[] => tree.children(id).map((p) => (tree.children(p.id).length > 0 ? [p.title, shape(p.id)] : p.title));
+    expect(tree.byId.get(result.notebookId!)?.title).toBe('Vault');
+    expect(shape(result.notebookId!)).toEqual(['Read me', ['Recipes', ['Soup', ['Cakes', ['Carrot', 'Lemon']]]], ['Work', [['2024', [['Q1', ['Plan']]]]]]]);
   });
 
   it('leaves nothing behind when it fails', async () => {

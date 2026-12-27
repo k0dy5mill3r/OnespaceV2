@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
 import { relativeTime, shortDate } from '../../data/dates';
 import type { Page } from '../../data/model';
-import { deleteForever, isContainer, pageTree, restorePage, tintOf, titleOf, trashedPages, type PageTree } from '../../data/pages';
+import { deleteForever, isContainer, PAGE_SORTS, pageTree, restorePage, sortPages, titleOf, trashedPages, type PageSort, type PageTree } from '../../data/pages';
 import { useLayout } from '../layout';
 import { go, hrefFor } from '../router';
 import { useData, useNow, useSession } from '../session';
 import { confirm, contextMenu, menuButton, report, run } from '../ui/host';
 import { Icon } from '../ui/Icon';
 import { Button, IconButton } from '../ui/overlays';
-import { accent, Bar, Body, Empty, Panes, rowClass, Section, TextButton, Tile } from '../ui/parts';
-import { openImport } from './ImportNotes';
+import { accent, Bar, Body, Empty, pageAccent, Panes, rowClass, Section, TextButton, Tile } from '../ui/parts';
+import { DropMark, DropOut, rowRing, useRowDrag } from './dragRows';
+import { openTransfer } from './NotesTransfer';
 import { NoteView } from './NoteView';
-import { menuFor, newFolder, newNote, newNotebook } from './pageMenus';
+import { clearSelection, organizeState, setSort, useOrganize } from './organize';
+import { menuFor, newFolder, newNote, newNotebook, trashPicked } from './pageMenus';
+import { customizeLook } from './IconColor';
 import { PageTile } from './pickers';
 
 const TRASH = 'trash';
@@ -66,23 +69,43 @@ function useFolds(): [Readonly<Record<string, boolean>>, (changes: Record<string
   return [current, change];
 }
 
-const Chevron = ({ open }: { open: boolean }) => <Icon name="right" size={16} className={`shrink-0 text-on-surface-variant transition-transform ${open ? 'rotate-90' : ''}`} />;
+const Chevron = ({ open }: { open: boolean }) => <Icon name="right" size={14} className={`shrink-0 text-on-surface-variant transition-transform ${open ? 'rotate-90' : ''}`} />;
 const HOVER = 'pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-visible:opacity-100';
 
+/** Where a row's arrow starts at each depth of the tree: past the notebook's arrow, 16px further for each level. */
+const indentOf = (depth: number) => 24 + Math.min(depth, 6) * 16;
+
+/** A muted count of the notes inside, at the end of a notebook's or folder's row; the row's buttons take its place on hover. */
+const Count = ({ n }: { n: number }) => (
+  <span aria-label={n === 1 ? '1 note' : `${n} notes`} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-on-surface/6 px-2 py-0.5 text-xs font-medium tabular-nums text-on-surface-variant pointer-fine:group-hover/row:invisible">
+    {n}
+  </span>
+);
+
+/** The page's icon as a button that opens "Customize icon & color". */
+const IconChoice = ({ page, size, className = '' }: { page: Page; size: number; className?: string }) => (
+  <button type="button" aria-label={`Change icon & color of ${titleOf(page)}`} onClick={() => customizeLook(page)} className={`shrink-0 rounded-lg hover:brightness-95 ${className}`}>
+    <PageTile page={page} size={size} />
+  </button>
+);
+
 /** A notebook on one line, with its spine in its color. A click unfolds what's inside. */
-function NotebookRow({ page, tree, open, onFold }: { page: Page; tree: PageTree; open: boolean; onFold: () => void }) {
+function NotebookRow({ page, tree, open, onFold, siblings }: { page: Page; tree: PageTree; open: boolean; onFold: () => void; siblings: readonly Page[] }) {
   const session = useSession();
+  const { props, picked, aimed, lifted } = useRowDrag(page, siblings, null);
   return (
-    <div data-page={page.id} className="group/row relative" onContextMenu={contextMenu(() => menuFor(session, page))}>
-      <button type="button" aria-expanded={open} onClick={onFold} className="relative flex h-12 w-full items-center gap-2 overflow-hidden rounded-tile bg-card pr-4 pl-3 text-left hover:bg-card-hover">
-        <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ background: accent(tintOf(page)) }} />
+    <div data-page={page.id} {...props} aria-selected={picked || undefined} className="group/row relative" onContextMenu={contextMenu(() => menuFor(session, page))}>
+      <button type="button" aria-expanded={open} onClick={onFold} className={`relative flex h-12 w-full items-center gap-2 overflow-hidden rounded-tile bg-card pr-14 pl-3 text-left hover:bg-card-hover ${rowRing(picked, aimed, lifted)}`}>
+        <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ background: pageAccent(page) }} />
         <Chevron open={open} />
-        <span aria-hidden className="grid w-6 shrink-0 place-items-center text-xl leading-none">{page.icon || <Icon name="notebook" size={20} />}</span>
+        <span aria-hidden className="w-6 shrink-0" />
         <span className="min-w-0 flex-1 truncate font-medium">{titleOf(page)}</span>
         {page.isFavorite && <span role="img" aria-label="Favorite" className="shrink-0 text-on-surface-variant"><Icon name="star" size={16} /></span>}
-        <span className="shrink-0 text-sm text-on-surface-variant pointer-fine:group-hover/row:invisible">{inside(tree, page)}</span>
+        <Count n={tree.notesIn(page.id)} />
       </button>
+      <IconChoice page={page} size={24} className="absolute top-3 left-[34px]" />
       <RowActions page={page} />
+      <DropMark aimed={aimed} page={page} />
     </div>
   );
 }
@@ -101,9 +124,10 @@ function RowActions({ page }: { page: Page }) {
 /** What's inside a notebook as one-line rows, folders first; anything with pages inside unfolds with its arrow. */
 function Branch({ parent, depth, tree, noteId, isOpen, onFold }: { parent: Page; depth: number; tree: PageTree; noteId: string | undefined; isOpen: (p: Page) => boolean; onFold: (p: Page) => void }) {
   const session = useSession();
+  const { sort } = useOrganize();
   const children = tree.children(parent.id);
-  const sorted = [...children.filter(isContainer), ...children.filter((p) => !isContainer(p))];
-  const indent = { paddingLeft: 8 + Math.min(depth, 6) * 16 };
+  const sorted = [...sortPages(children.filter(isContainer), sort), ...sortPages(children.filter((p) => !isContainer(p)), sort)];
+  const indent = { paddingLeft: indentOf(depth) };
   if (sorted.length === 0)
     return (
       <div className="flex h-9 items-center gap-2 text-sm text-on-surface-variant" style={{ ...indent, paddingLeft: indent.paddingLeft + 24 }}>
@@ -111,43 +135,79 @@ function Branch({ parent, depth, tree, noteId, isOpen, onFold }: { parent: Page;
         <TextButton icon="plus" onClick={() => newNote(session, parent.id)}>New note</TextButton>
       </div>
     );
-  return sorted.map((p) => {
-    const container = isContainer(p);
-    const inner = tree.children(p.id).length > 0;
-    const open = (container || inner) && isOpen(p);
-    const selected = p.id === noteId;
-    const body = (
-      <>
-        <PageTile page={p} size={24} />
-        <span className={`min-w-0 flex-1 truncate ${container ? 'font-medium' : ''}`}>{titleOf(p)}</span>
-      </>
-    );
-    const row = `flex h-9 min-w-0 flex-1 items-center gap-2 pr-16 text-left`;
-    return (
-      <div key={p.id}>
-        <div
-          data-page={p.id} ref={selected ? scrollTo : undefined} onContextMenu={contextMenu(() => menuFor(session, p))}
-          className={`group/row relative flex items-center rounded-xl ${selected ? 'bg-primary-soft' : 'hover:bg-card-hover'}`} style={indent}
-        >
-          {container || inner ? (
-            <button type="button" aria-expanded={open} aria-label={`${open ? 'Fold' : 'Unfold'} ${titleOf(p)}`} onClick={() => onFold(p)} className="grid size-6 shrink-0 place-items-center rounded-md hover:bg-on-surface/8">
-              <Chevron open={open} />
-            </button>
-          ) : (
-            <span className="w-6 shrink-0" />
-          )}
-          {container ? (
-            <button type="button" onClick={() => onFold(p)} className={row}>{body}</button>
-          ) : (
-            <a href={hrefFor('notes', p.id)} aria-current={selected ? 'page' : undefined} className={row}>{body}</a>
-          )}
-          <RowActions page={p} />
-        </div>
-        {open && <Branch parent={p} depth={depth + 1} tree={tree} noteId={noteId} isOpen={isOpen} onFold={onFold} />}
-      </div>
-    );
-  });
+  return (
+    <div className="relative">
+      <span aria-hidden className="absolute top-0 bottom-1 w-px bg-outline/25" style={{ left: indentOf(depth) - 4 }} />
+      {sorted.map((p) => <BranchRow key={p.id} page={p} parent={parent} siblings={sorted} depth={depth} tree={tree} noteId={noteId} isOpen={isOpen} onFold={onFold} />)}
+    </div>
+  );
 }
+
+function BranchRow({ page: p, parent, siblings, depth, tree, noteId, isOpen, onFold }: { page: Page; parent: Page; siblings: readonly Page[]; depth: number; tree: PageTree; noteId: string | undefined; isOpen: (p: Page) => boolean; onFold: (p: Page) => void }) {
+  const session = useSession();
+  const { props, picked, aimed, lifted } = useRowDrag(p, siblings, parent.id);
+  const indent = { paddingLeft: indentOf(depth) };
+  const container = isContainer(p);
+  const inner = tree.children(p.id).length > 0;
+  const open = (container || inner) && isOpen(p);
+  const selected = p.id === noteId;
+  const body = (
+    <>
+      <span className={`min-w-0 flex-1 truncate ${container ? 'font-medium' : ''}`}>{titleOf(p)}</span>
+    </>
+  );
+  const row = `flex h-9 min-w-0 flex-1 items-center gap-2 pr-16 text-left`;
+  return (
+    <div>
+      <div
+        data-page={p.id} {...props} aria-selected={picked || undefined} ref={selected ? scrollTo : undefined} onContextMenu={contextMenu(() => menuFor(session, p))}
+        className={`group/row relative flex items-center rounded-xl ${selected ? 'bg-primary-soft' : 'hover:bg-card-hover'} ${rowRing(picked, aimed, lifted)}`} style={indent}
+      >
+        {container || inner ? (
+          <button type="button" aria-expanded={open} aria-label={`${open ? 'Fold' : 'Unfold'} ${titleOf(p)}`} onClick={() => onFold(p)} className="grid size-6 shrink-0 place-items-center rounded-md hover:bg-on-surface/8">
+            <Chevron open={open} />
+          </button>
+        ) : (
+          <span className="w-6 shrink-0" />
+        )}
+        <IconChoice page={p} size={24} className="mr-2" />
+        {container ? (
+          <button type="button" onClick={() => onFold(p)} className={row}>{body}</button>
+        ) : (
+          <a href={hrefFor('notes', p.id)} aria-current={selected ? 'page' : undefined} className={row}>{body}</a>
+        )}
+        {container && <Count n={tree.notesIn(p.id)} />}
+        <RowActions page={p} />
+        <DropMark aimed={aimed} page={p} />
+      </div>
+      {open && <Branch parent={p} depth={depth + 1} tree={tree} noteId={noteId} isOpen={isOpen} onFold={onFold} />}
+    </div>
+  );
+}
+
+/** The order lists show, and how many notes are picked with Ctrl or Cmd and a click. */
+function ListTools() {
+  const { sort, selected } = useOrganize();
+  const { store } = useSession();
+  const label = PAGE_SORTS.find(([s]) => s === sort)?.[1] ?? '';
+  return (
+    <>
+      {selected.size > 0 && <IconButton icon="trash" label={`Delete selected (${selected.size})`} onClick={run(() => trashPicked(store, pickedPages(store.get().pages)))} />}
+      {selected.size > 0 && (
+        <button type="button" onClick={clearSelection} aria-label={`${selected.size} selected. Clear the selection`} className="flex h-8 items-center gap-1 rounded-full bg-primary pr-2 pl-3 text-sm font-medium text-on-primary">
+          {selected.size} selected
+          <Icon name="close" size={16} />
+        </button>
+      )}
+      <IconButton
+        icon="menu" label={`Sort: ${label}`}
+        onClick={menuButton(() => PAGE_SORTS.map(([value, text]: [PageSort, string]) => ({ label: text, checked: sort === value, onSelect: () => setSort(value) })))}
+      />
+    </>
+  );
+}
+
+const pickedPages = (pages: readonly Page[]) => pages.filter((p) => organizeState().selected.has(p.id));
 
 const scrollTo = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
 
@@ -157,7 +217,7 @@ const STRIP = '-mx-5 flex gap-2.5 overflow-x-auto px-5 pb-2 [scrollbar-width:thi
 /** A favorite: its icon beside its name, with where it lives underneath. */
 function FavoriteCard({ page, tree }: { page: Page; tree: PageTree }) {
   const session = useSession();
-  const tint = accent(tintOf(page));
+  const tint = pageAccent(page);
   const parent = tree.path(page.id).at(-2);
   return (
     <a
@@ -178,7 +238,7 @@ function PreviewCard({ page, line, tree }: { page: Page; line: string | undefine
   const session = useSession();
   const now = useNow();
   const [notebook = page] = tree.path(page.id);
-  const tint = accent(tintOf(notebook));
+  const tint = pageAccent(notebook);
   return (
     <a href={hrefFor('notes', page.id)} onContextMenu={contextMenu(() => menuFor(session, page))} className="flex h-[60px] min-w-0 items-center gap-2.5 overflow-hidden rounded-2xl bg-raised pr-3 shadow-[0_1px_3px_#0003] hover:bg-card-hover">
       <span aria-hidden className="h-full w-[5px] shrink-0" style={{ background: tint }} />
@@ -191,14 +251,16 @@ function PreviewCard({ page, line, tree }: { page: Page; line: string | undefine
   );
 }
 
-function PageRow({ page, line, selected, tree }: { page: Page; line?: string | undefined; selected: boolean; tree: PageTree }) {
+function PageRow({ page, line, selected, tree, siblings }: { page: Page; line?: string | undefined; selected: boolean; tree: PageTree; siblings: readonly Page[] }) {
   const session = useSession();
   const now = useNow();
   const menu = () => menuFor(session, page);
   const container = isContainer(page);
+  const { props, picked, aimed, lifted } = useRowDrag(page, siblings, page.parentId !== null && tree.byId.has(page.parentId) ? page.parentId : null);
   return (
-    <div className="group relative flex items-center" onContextMenu={contextMenu(menu)}>
-      <a href={hrefFor('notes', page.id)} aria-current={selected ? 'page' : undefined} className={rowClass(selected)}>
+    <div data-page={page.id} {...props} aria-selected={picked || undefined} className="group relative flex items-center" onContextMenu={contextMenu(menu)}>
+      <DropMark aimed={aimed} page={page} />
+      <a href={hrefFor('notes', page.id)} aria-current={selected ? 'page' : undefined} className={`${rowClass(selected)} ${rowRing(picked, aimed, lifted)}`}>
         <PageTile page={page} />
         <span className="min-w-0 flex-1 pr-7">
           <span className="block truncate font-medium">{titleOf(page)}</span>
@@ -222,6 +284,23 @@ export function NotesView({ id }: { id: string | null }) {
   const page = pages.find((p) => p.id === id && p.trashedAt === null);
   const note = page && !isContainer(page) ? page : undefined;
   const container = page && !note ? page : undefined;
+  const { selected } = useOrganize();
+  // Escape lets go of the selection, and Delete or Backspace trashes it. Dialogs and menus stop them for themselves;
+  // in a field or the open note they're the writing's.
+  useEffect(() => {
+    if (selected.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === 'Escape') return clearSelection();
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      const writing = el?.closest('input, textarea, select, [contenteditable="true"], [data-sheet], [role="dialog"]');
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || writing || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      run(() => trashPicked(session.store, pickedPages(session.store.get().pages)))();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected.size, session]);
   return (
     <Panes
       open={note !== undefined}
@@ -262,17 +341,19 @@ function Shelf({ tree, noteId }: { tree: PageTree; noteId: string | undefined })
   const recent = all.filter((p) => !isContainer(p)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT);
   const lines = useFirstLines(recent);
   const trashed = trashedPages(pages).length;
+  const roots = sortPages(tree.roots, useOrganize().sort);
   return (
     <>
       <Bar title="Notes">
-        <IconButton icon="import" label="Import notes" onClick={openImport} />
+        <ListTools />
+        <IconButton icon="import" label="Import & export" onClick={openTransfer} />
         <IconButton icon="plus" label="New note" onClick={() => newNote(session)} />
       </Bar>
       <Body narrow>
         {tree.roots.length === 0 && (
           <Empty
             icon="notebook" title="Start a notebook"
-            action={<div className="flex flex-wrap justify-center gap-2"><Button kind="filled" onClick={newNotebook}>New notebook</Button><Button kind="soft" onClick={openImport}>Import notes</Button></div>}
+            action={<div className="flex flex-wrap justify-center gap-2"><Button kind="filled" onClick={newNotebook}>New notebook</Button><Button kind="soft" onClick={openTransfer}>Import notes</Button></div>}
           >
             Type, draw and add pictures on one page. You can bring notes from OneNote, Notion, Evernote, Keep or Markdown files.
           </Empty>
@@ -282,9 +363,9 @@ function Shelf({ tree, noteId }: { tree: PageTree; noteId: string | undefined })
         {tree.roots.length > 0 && (
           <Section title="Notebooks" count={tree.roots.length} action={<TextButton icon="plus" onClick={newNotebook}>New notebook</TextButton>}>
             <div className="flex flex-col gap-2">
-              {tree.roots.map((p) => (
+              {roots.map((p) => (
                 <div key={p.id}>
-                  <NotebookRow page={p} tree={tree} open={isOpen(p)} onFold={() => onFold(p)} />
+                  <NotebookRow page={p} tree={tree} open={isOpen(p)} onFold={() => onFold(p)} siblings={roots} />
                   {isOpen(p) && <div className="pt-1"><Branch parent={p} depth={0} tree={tree} noteId={noteId} isOpen={isOpen} onFold={onFold} /></div>}
                 </div>
               ))}
@@ -305,18 +386,19 @@ function Shelf({ tree, noteId }: { tree: PageTree; noteId: string | undefined })
 
 function Container({ page, noteId, tree }: { page: Page; noteId: string | undefined; tree: PageTree }) {
   const session = useSession();
+  const { sort } = useOrganize();
   const children = tree.children(page.id);
-  const folders = children.filter(isContainer);
-  const notes = children.filter((p) => !isContainer(p));
+  const folders = sortPages(children.filter(isContainer), sort);
+  const notes = sortPages(children.filter((p) => !isContainer(p)), sort);
   // Notes inside a note show under it: where the open one is, or where the person unfolded them.
   const [unfolded, setUnfolded] = useState<ReadonlyMap<string, boolean>>(new Map());
   const way = new Set(noteId ? tree.path(noteId).map((p) => p.id) : []);
-  const rows: { note: Page; depth: number; open: boolean | null }[] = [];
+  const rows: { note: Page; depth: number; open: boolean | null; siblings: Page[] }[] = [];
   const walk = (list: Page[], depth: number) =>
     list.forEach((note) => {
-      const inner = tree.children(note.id);
+      const inner = sortPages(tree.children(note.id), sort);
       const open = inner.length === 0 || isContainer(note) ? null : (unfolded.get(note.id) ?? way.has(note.id));
-      rows.push({ note, depth, open });
+      rows.push({ note, depth, open, siblings: list });
       if (open) walk(inner, depth + 1);
     });
   walk(notes, 0);
@@ -335,10 +417,12 @@ function Container({ page, noteId, tree }: { page: Page; noteId: string | undefi
           </span>
         }
       >
+        <ListTools />
         <IconButton icon="more" label="Notebook actions" onClick={menuButton(() => menuFor(session, page))} />
         <IconButton icon="plus" label="New note" onClick={() => newNote(session, page.id)} />
       </Bar>
       <Body narrow>
+        {parent && <DropOut parent={tree.byId.get(parent)!} />}
         {children.length === 0 && (
           <Empty
             icon={page.parentId === null ? 'notebook' : 'folder'} title="Nothing in here yet"
@@ -346,18 +430,18 @@ function Container({ page, noteId, tree }: { page: Page; noteId: string | undefi
           />
         )}
         {folders.length > 0 && (
-          <Section title="Folders" count={folders.length} color={accent(tintOf(page))} action={<TextButton icon="plus" onClick={() => newFolder(page)}>New folder</TextButton>}>
+          <Section title="Folders" count={folders.length} color={pageAccent(page)} action={<TextButton icon="plus" onClick={() => newFolder(page)}>New folder</TextButton>}>
             <div className="-mx-2">
               {folders.map((p) => (
-                <PageRow key={p.id} page={p} selected={false} tree={tree} />
+                <PageRow key={p.id} page={p} selected={false} tree={tree} siblings={folders} />
               ))}
             </div>
           </Section>
         )}
         {notes.length > 0 && (
-          <Section title="Notes" count={notes.length} color={accent(tintOf(page))}>
+          <Section title="Notes" count={notes.length} color={pageAccent(page)}>
             <div className="-mx-2">
-              {rows.map(({ note: p, depth, open }) => (
+              {rows.map(({ note: p, depth, open, siblings }) => (
                 <div key={p.id} className="flex items-center" style={{ paddingLeft: Math.min(depth, 5) * 16 }}>
                   {nested && (
                     <span className="w-7 shrink-0">
@@ -371,7 +455,7 @@ function Container({ page, noteId, tree }: { page: Page; noteId: string | undefi
                       )}
                     </span>
                   )}
-                  <div className="min-w-0 flex-1"><PageRow page={p} line={lines.get(p.id)} selected={p.id === noteId} tree={tree} /></div>
+                  <div className="min-w-0 flex-1"><PageRow page={p} line={lines.get(p.id)} selected={p.id === noteId} tree={tree} siblings={siblings} /></div>
                 </div>
               ))}
             </div>

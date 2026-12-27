@@ -39,7 +39,7 @@ final class Folders {
             let folder = dir.isEmpty ? root : root.appendingPathComponent(dir, isDirectory: true)
             guard manager.fileExists(atPath: folder.path) else {
                 guard manager.fileExists(atPath: root.path) else { throw Problem("The folder can't be reached right now.") }
-                return ["files": [[String: Any]]()]
+                return ["files": [[String: Any]](), "folders": [String]()]
             }
             let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
             let found = try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))
@@ -50,8 +50,19 @@ final class Folders {
                 if name.hasPrefix("."), name.hasSuffix(".icloud") { name = String(name.dropFirst().dropLast(".icloud".count)) }
                 return ["name": name, "size": info.fileSize ?? 0, "modifiedAt": ((info.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000).rounded()]
             }
-            return ["files": files]
+            let dirs: [String] = found.compactMap { url in
+                (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true ? url.lastPathComponent : nil
+            }
+            return ["files": files, "folders": dirs]
         }
+    }
+
+    /// Forgets a folder's bookmark.
+    func release(_ id: String) -> [String: Any] {
+        var known = UserDefaults.standard.dictionary(forKey: key) ?? [:]
+        known.removeValue(forKey: id)
+        UserDefaults.standard.set(known, forKey: key)
+        return [:]
     }
 
     private func coordinate(_ start: (NSFileCoordinator, NSErrorPointer, @escaping (URL) -> Void) -> Void, _ work: @escaping (URL) throws -> Void) throws {

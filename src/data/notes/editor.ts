@@ -1,10 +1,10 @@
 import type { Platform } from '../../platform';
 import { newId, type Block } from '../model';
 import { removeWhere, update, upsert, type Store } from '../store';
-import { deleteUnusedPictures, hiddenIn, isClosed, isListType, isToggle, newBlock, readBlocks, readPart, setPart, spanOf, styled, type BlockStyle } from './content';
+import { deleteUnusedPictures, hiddenIn, isClosed, isListType, isToggle, LINK_PENDING, linkTitleMark, newBlock, readBlocks, readPart, setPart, spanOf, styled, type BlockStyle } from './content';
 import { decodeInk, encodeInk, type Stroke } from './ink';
 import { decodeItems, encodeItems, unstackImages, type NoteItem } from './items';
-import { normalizeUrl } from './links';
+import { anchorTitle, normalizeUrl } from './links';
 import { fromPlain, parsePaste } from './paste';
 
 /** An open note: its rules for typing, undo and saving, as in the Kotlin app. The screen only draws it. */
@@ -55,6 +55,8 @@ export interface NoteEditor {
   /** Backspace with the cursor at the start of a block. False when there's nothing to do. */
   backspace(id: string): boolean;
   change(id: string, changes: Partial<Pick<Block, 'checked' | 'text'>> & { type?: BlockStyle }): void;
+  /** Gives a link that's waiting for its page's name that name. Not an undo step of its own. */
+  nameLink(id: string, title: string): void;
   /** Closes an open toggle or opens a closed one. */
   fold(id: string): void;
   indent(id: string, delta: -1 | 1): void;
@@ -407,7 +409,7 @@ export async function openNote(store: Store, platform: Platform, pageId: string,
           return setBlocks(withInserted(replaced(index, { ...b, text: rest }), index - 1, [line({ indent: b.indent })]));
         }
         const url = b.type === 'PARAGRAPH' && !rest && /^http/i.test(before) ? normalizeUrl(before) : null;
-        if (url) return placeObject(index, { type: 'LINK', text: url });
+        if (url) return placeObject(index, { type: 'LINK', text: url, childPageId: LINK_PENDING });
         const place = after(index);
         const style = isClosed(b) ? 'TOGGLE' : isListType(b.type) && !isToggle(b) ? b.type : 'PARAGRAPH';
         const next = line({ ...styled(style), text: rest, indent: place.indent, ...(b.id.startsWith(PASTED) && rest ? { id: pastedId() } : {}) });
@@ -434,7 +436,8 @@ export async function openNote(store: Store, platform: Platform, pageId: string,
       const url = b.type === 'PARAGRAPH' && !b.text && /^\s*(https?:|www\.)/i.test(plain) ? normalizeUrl(plain) : null;
       if (url) {
         commit();
-        placeObject(index, { type: 'LINK', text: url });
+        // A copy from a browser's address bar or a page's link has the title: no need to look it up.
+        placeObject(index, { type: 'LINK', text: url, childPageId: linkTitleMark(anchorTitle(html, url)) });
         commit();
         return true;
       }
@@ -492,6 +495,14 @@ export async function openNote(store: Store, platform: Platform, pageId: string,
     change(id, { type, ...changes }) {
       const index = indexOf(id);
       if (index >= 0) setBlocks(replaced(index, { ...content.blocks[index]!, ...changes, ...(type ? styled(type) : {}) }));
+    },
+    nameLink(id, title) {
+      const index = indexOf(id);
+      const b = content.blocks[index];
+      if (b?.type !== 'LINK' || b.childPageId !== LINK_PENDING || !title.trim()) return;
+      const settled = content === committed;
+      set({ ...content, blocks: replaced(index, { ...b, childPageId: linkTitleMark(title.trim()) }) });
+      if (settled) committed = content;
     },
     fold(id) {
       const index = indexOf(id);

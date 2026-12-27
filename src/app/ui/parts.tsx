@@ -1,5 +1,8 @@
-import { useId, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useId, useRef, type CSSProperties, type KeyboardEvent, type MouseEventHandler, type PointerEvent, type ReactNode } from 'react';
+import type { Nearness } from '../../data/countdowns';
 import { atMinutes, fromDateInput, fromTimeInput, minutesOf, toDateInput, toTimeInput } from '../../data/dates';
+import type { Page } from '../../data/model';
+import { colorOf, hexOfColor, isCustomColor } from '../../data/pages';
 import { setPref, toggleNav, useLayout, usePrefs } from '../layout';
 import { groupOf, hrefFor, useRoute, VIEWS, type Route, type View } from '../router';
 import { useSession } from '../session';
@@ -7,6 +10,9 @@ import { Icon, type IconName } from './Icon';
 import { IconButton } from './overlays';
 
 export const accent = (index: number): string => `var(--color-accent-${((index % 8) + 8) % 8})`;
+/** A page's color as CSS, the four newer ones and custom colors included. */
+export const colorCss = (color: number): string => (isCustomColor(color) ? hexOfColor(color) : color >= 8 && color < 12 ? `var(--color-accent-${color})` : accent(color));
+export const pageAccent = (page: Page): string => colorCss(colorOf(page));
 
 // ---------- Page structure
 
@@ -180,6 +186,52 @@ export const Pill = ({ children, color, icon }: { children: ReactNode; color?: s
   </span>
 );
 
+/** The pill's colors for how near a day is: [background, text], light and dark. `late` is past due. */
+export const NEAR_COLORS: Record<Nearness | 'late', [string, string]> = {
+  late: ['light-dark(#FEF2F2, #4a1d1d)', 'light-dark(#DC2626, #fca5a5)'],
+  week: ['light-dark(#EEF2FF, #2e2f6b)', 'light-dark(#6366F1, #a5b4fc)'],
+  fortnight: ['light-dark(#ECFDF5, #0d3b2e)', 'light-dark(#059669, #6ee7b7)'],
+  month: ['light-dark(#FFF7ED, #47260f)', 'light-dark(#EA580C, #fdba74)'],
+  later: ['light-dark(#F1F5F9, #2c3440)', 'light-dark(#64748B, #cbd5e1)'],
+};
+
+/** Grid for NearCards: one column on phones and narrow panes, more where they fit. */
+export const nearGrid = 'grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-2 sm:gap-3';
+
+/**
+ * One low 68px tile, all the same size, as countdowns have: a tinted icon square, title over a line, a pill by nearness and a 3px bar.
+ * `bar` is 0–1, or null for none. An `icon` that's a photo fills its square.
+ */
+export function NearCard({ href, selected = false, onContextMenu, icon, tint, title, after, line, pill, tone, bar }: {
+  href: string; selected?: boolean; onContextMenu?: MouseEventHandler; icon: ReactNode; tint: string; title: string; after?: ReactNode;
+  line: ReactNode; pill: string | null; tone: Nearness | 'late'; bar: number | null;
+}) {
+  const [background, color] = NEAR_COLORS[tone];
+  return (
+    <a
+      href={href} aria-current={selected ? 'page' : undefined} onContextMenu={onContextMenu}
+      className={`relative flex h-[68px] min-w-0 items-center gap-3 overflow-hidden rounded-2xl px-3 ${selected ? 'bg-primary-soft' : 'bg-card hover:bg-card-hover'}`}
+    >
+      <span aria-hidden className="grid size-[38px] shrink-0 place-items-center overflow-hidden rounded-xl text-xl leading-none" style={{ background: `color-mix(in srgb, ${tint} 12%, transparent)`, color: tint }}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1 truncate font-semibold">
+          <span className="truncate">{title}</span>
+          {after}
+        </span>
+        <span className="block truncate text-[13px] text-on-surface-variant">{line}</span>
+      </span>
+      {pill && <span className="shrink-0 rounded-full px-2.5 py-1 text-[13px] font-semibold whitespace-nowrap tabular-nums" style={{ background, color }}>{pill}</span>}
+      {bar !== null && (
+        <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-on-surface/6">
+          <span className="block h-full rounded-r-full" style={{ width: `${Math.min(1, Math.max(0, bar)) * 100}%`, background: color }} />
+        </span>
+      )}
+    </a>
+  );
+}
+
 export const rowClass = (selected = false): string =>
   `group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left ${selected ? 'bg-primary-soft' : 'hover:bg-card-hover'}`;
 
@@ -252,9 +304,9 @@ export const Field = ({ label, children }: { label: string; children: ReactNode 
 export const Form = ({ children }: { children: ReactNode }) => <div className="space-y-4">{children}</div>;
 export const Pair = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3">{children}</div>;
 
-export const TextInput = ({ label, value, onChange, placeholder, autoFocus, inputMode }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; autoFocus?: boolean; inputMode?: 'decimal' | 'numeric' }) => (
+export const TextInput = ({ label, value, onChange, placeholder, autoFocus, inputMode, secret }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; autoFocus?: boolean; inputMode?: 'decimal' | 'numeric'; secret?: boolean }) => (
   <Field label={label}>
-    <input className="field" value={value} placeholder={placeholder} data-autofocus={autoFocus || undefined} inputMode={inputMode} onChange={(e) => onChange(e.target.value)} />
+    <input className="field" type={secret ? 'password' : 'text'} autoComplete={secret ? 'new-password' : undefined} value={value} placeholder={placeholder} data-autofocus={autoFocus || undefined} inputMode={inputMode} onChange={(e) => onChange(e.target.value)} />
   </Field>
 );
 
@@ -343,16 +395,17 @@ export function Choices<T extends string>({ label, value, options, onChange }: {
 
 const COLOR_NAMES = ['Iris', 'Rose', 'Amber', 'Fern', 'Sky', 'Teal', 'Cocoa', 'Slate'];
 
-export function ColorInput({ value, onChange }: { value: number; onChange: (index: number) => void }) {
+/** The 8 accents, or `colors` (a page's 11, `PAGE_COLORS`). */
+export function ColorInput({ value, onChange, colors }: { value: number; onChange: (index: number) => void; colors?: readonly (readonly [string, number])[] }) {
   const name = useId();
   return (
     <fieldset>
       <legend className="mb-1 text-sm font-medium text-on-surface-variant">Color</legend>
       <div className="-mx-1 flex flex-wrap">
-        {COLOR_NAMES.map((color, i) => (
+        {(colors ?? COLOR_NAMES.map((color, i) => [color, i] as const)).map(([color, i]) => (
           <label key={color} title={color} className="cursor-pointer p-1">
             <input type="radio" name={name} aria-label={color} className="peer sr-only" checked={i === value} onChange={() => onChange(i)} />
-            <span className="block size-7 rounded-full border-3 border-raised outline-2 outline-transparent peer-checked:outline-on-surface peer-focus-visible:outline-primary" style={{ background: accent(i) }} />
+            <span className="block size-7 rounded-full border-3 border-raised outline-2 outline-transparent peer-checked:outline-on-surface peer-focus-visible:outline-primary" style={{ background: colorCss(i) }} />
           </label>
         ))}
       </div>

@@ -5,7 +5,7 @@ import { Directory, Filesystem } from '@capacitor/filesystem';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { FilePicker } from '@capawesome/capacitor-file-picker';
-import { bindable, cloudAddress, createQueue, hasExtension, nearbyAddress, safePath, storedName, webAddress } from './shared';
+import { bindable, cloudAddress, createQueue, hasExtension, nearbyAddress, pageAddress, pageHead, safePath, storedName, webAddress } from './shared';
 import type { CloudReply, DeviceCalendar, DeviceEvent, FolderEntry, FolderRef, NewDeviceEvent, NotificationPermission, Platform, SqlRow, SqlValue } from './types';
 import { readDirectory, readEntry, readEntryText, readSafeDirectory, writeZip } from './zip';
 
@@ -14,10 +14,13 @@ const CHANNEL = 'reminders';
 /** Notifications with a "Mark done" button. */
 const FINISHABLE = 'finishable';
 
-/** native/onespace-device. iOS has everything but handwriting and googleToken. */
+/** native/onespace-device. iOS has everything but handwriting, googleToken and the Android-only security calls. */
 interface DevicePlugin {
-  pickFolder(): Promise<Partial<FolderRef> | undefined>;
-  listFolder(o: { folder: string; dir: string }): Promise<{ files: FolderEntry[] }>;
+  /** `held`: the app could already use it before this pick (Android), so releasing it would take that away too. */
+  pickFolder(): Promise<(Partial<FolderRef> & { held?: boolean }) | undefined>;
+  /** `folders`: names of the folders inside; older builds of the plugin leave it out. */
+  listFolder(o: { folder: string; dir: string }): Promise<{ files: FolderEntry[]; folders?: string[] }>;
+  releaseFolder(o: { folder: string }): Promise<void>;
   copyIn(o: { folder: string; path: string; to: string }): Promise<void>;
   copyOut(o: { from: string; folder: string; path: string }): Promise<void>;
   removeFile(o: { folder: string; path: string }): Promise<void>;
@@ -35,12 +38,19 @@ interface DevicePlugin {
   handwritingReady(): Promise<{ ready: boolean }>;
   prepareHandwriting(): Promise<void>;
   readHandwriting(o: { strokes: number[][]; width: number; height: number; before: string }): Promise<{ text: string }>;
+  // Android only.
+  getSecret(o: { name: string }): Promise<{ value?: string | null }>;
+  setSecret(o: { name: string; value: string | null }): Promise<void>;
+  biometricAvailable(): Promise<{ available: boolean }>;
+  verifyBiometric(o: { reason: string }): Promise<{ verified: boolean }>;
+  setSecure(o: { on: boolean }): Promise<void>;
 }
 const device = registerPlugin<DevicePlugin>('OnespaceDevice');
 
 /** Android and iOS. */
 export function createCapacitorPlatform(): Platform {
   const sqlite = new SQLiteConnection(CapacitorSQLite);
+  const android = Capacitor.getPlatform() === 'android';
   const queue = createQueue();
   let db: SQLiteDBConnection | null = null;
 
@@ -58,6 +68,10 @@ export function createCapacitorPlatform(): Platform {
     const next = await sqlite.createConnection('onespace', false, 'no-encryption', 1, false);
     try {
       await next.open();
+      // Deleted notes are overwritten, not left readable in free pages; temporary tables never touch the disk.
+      // As queries: secure_delete answers with a row, and Android's execute refuses any statement that does.
+      await next.query('PRAGMA secure_delete = ON');
+      await next.query('PRAGMA temp_store = MEMORY');
     } catch (error) {
       await sqlite.closeConnection('onespace', false);
       throw error;
@@ -255,7 +269,36 @@ export function createCapacitorPlatform(): Platform {
         }
         return names;
       },
-      importFolder: null,
+      async importFolder(toDir, { extensions }) {
+        const picked = await device.pickFolder();
+        if (!picked?.id) return null;
+        const folder = picked.id;
+        try {
+          const files: string[] = [];
+          // `dir` is the folder's own path, `inside` the same one as storage allows it.
+          const copyAll = async (dir: string, inside: string) => {
+            const { files: found, folders = [] } = await device.listFolder({ folder, dir });
+            const clean = (name: string) => name.replace(/[\\:\0]/g, '-');
+            for (const { name } of found) {
+              if (name.startsWith('.') || !hasExtension(name, extensions)) continue;
+              const to = `${toDir}/${inside}${clean(name)}`;
+              await makeParent(to);
+              await device.copyIn({ folder, path: dir ? `${dir}/${name}` : name, to: await uriOf(to) });
+              files.push(inside + clean(name));
+            }
+            for (const name of folders) if (!name.startsWith('.')) await copyAll(dir ? `${dir}/${name}` : name, `${inside}${clean(name)}/`);
+          };
+          await copyAll('', '');
+          return { name: picked.name ?? 'Imported notes', files };
+        } finally {
+          if (!picked.held) await device.releaseFolder({ folder }).catch(() => undefined);
+        }
+      },
+      readChunks: (path) => chunksOf(path),
+      writeChunks: (path, chunks) =>
+        writeChunks(safePath(path), async (sink) => {
+          for await (const chunk of chunks) await sink(chunk);
+        }),
       async exportFile(from, suggestedName) {
         // The share sheet shows the file's own name and only reads from the cache folder. The app that
         // receives it may still be reading after this returns, so the copy stays until the next export.
@@ -302,7 +345,7 @@ export function createCapacitorPlatform(): Platform {
     folders: {
       async pick() {
         const picked = await device.pickFolder();
-        return picked?.id ? { id: picked.id, name: picked.name ?? 'Folder' } : null;
+        return picked?.id ? { id: picked.id, name: picked.name ?? 'Folder', held: picked.held === true } : null;
       },
       list: async (folder, dir) => (await device.listFolder({ folder, dir: dir && safePath(dir) })).files,
       async copyIn(folder, path, to) {
@@ -312,6 +355,7 @@ export function createCapacitorPlatform(): Platform {
       },
       copyOut: async (from, folder, path) => device.copyOut({ from: await uriOf(from), folder, path: safePath(path) }),
       remove: (folder, path) => device.removeFile({ folder, path: safePath(path) }),
+      release: (folder) => device.releaseFolder({ folder }),
     },
     peers: {
       serve: null,
@@ -358,6 +402,17 @@ export function createCapacitorPlatform(): Platform {
       open: (event) => device.openEvent(event),
       remove: (event) => device.removeEvent(event),
     },
+    // Android's Keystore and BiometricPrompt (native/onespace-device, Security.java).
+    secrets: android
+      ? {
+          get: async (name) => (await device.getSecret({ name })).value ?? null,
+          set: (name, value) => device.setSecret({ name, value }),
+        }
+      : null,
+    biometric: android
+      ? { available: async () => (await device.biometricAvailable()).available, verify: async (reason) => (await device.verifyBiometric({ reason })).verified }
+      : null,
+    protectScreen: android ? (on) => device.setSecure({ on }) : null,
     handwriting:
       Capacitor.getPlatform() === 'android'
         ? {
@@ -400,6 +455,18 @@ export function createCapacitorPlatform(): Platform {
       },
     },
     openUrl: async (url) => void window.open(webAddress(url), '_blank'),
+    // From outside the web view, so the site's CORS rules don't apply.
+    async webPage(url) {
+      const address = pageAddress(url);
+      if (!address) return null;
+      try {
+        const { status, data, headers } = await CapacitorHttp.get({ url: address, responseType: 'text', connectTimeout: 8000, readTimeout: 10_000, headers: { Accept: 'text/html' } });
+        const type = Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? '';
+        return status < 400 && typeof data === 'string' && (!type || /html/i.test(type)) ? pageHead(data) : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 

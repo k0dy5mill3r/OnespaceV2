@@ -19,8 +19,12 @@ const EMOJIS = [
 const PHOTO_SIDE = 256;
 
 /** An emoji or a photo in a tile. */
+/** The emoji, or the photo filling whatever holds it. */
+export const IconFace = ({ icon, dir }: { icon: { emoji: string; iconPhoto: string | null }; dir: string }) =>
+  icon.iconPhoto ? <Picture path={`${dir}/${icon.iconPhoto}`} className="h-full w-full object-cover" /> : <>{icon.emoji}</>;
+
 export const IconTile = ({ icon, dir, size = 40 }: { icon: { emoji: string; iconPhoto: string | null }; dir: string; size?: number }) => (
-  <Tile size={size}>{icon.iconPhoto ? <Picture path={`${dir}/${icon.iconPhoto}`} className="h-full w-full object-cover" /> : icon.emoji}</Tile>
+  <Tile size={size}><IconFace icon={icon} dir={dir} /></Tile>
 );
 
 function IconPicker({ value, dir, close, onPick }: { value: IconChoice; dir: string; close: () => void; onPick: (icon: IconChoice) => void }) {

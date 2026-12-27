@@ -9,7 +9,7 @@ import { GENERAL_ID } from '../data/upkeep';
 import { askForAlerts } from './alerts';
 import { create, shortcut, toggleInspector } from './commands';
 import { toggleNav, useLayout } from './layout';
-import { openImport } from './notes/ImportNotes';
+import { openTransfer } from './notes/NotesTransfer';
 import { newNotebook } from './notes/pageMenus';
 import { openReminder } from './reminders/reminderParts';
 import { go, VIEW_IDS, VIEWS } from './router';
@@ -61,7 +61,7 @@ function Palette({ close }: { close: () => void }) {
       command('New list', 'plus', newList),
       command('New notebook', 'plus', newNotebook),
       command('New upkeep item', 'plus', newAsset),
-      command('Import notes', 'import', openImport),
+      command('Import & export notes', 'import', openTransfer),
       command('Settings', 'settings', () => go('settings'), shortcut(platform, ',')),
       command('Sync, backup and restore', 'repeat', () => go('settings', 'sync')),
       ...(size === 'phone' ? [] : [command('Show or hide the sidebar', 'sidebar', toggleNav, shortcut(platform, 'B'))]),

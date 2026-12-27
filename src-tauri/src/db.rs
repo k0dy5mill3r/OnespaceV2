@@ -49,6 +49,9 @@ impl Db {
         }
         let connection = Connection::open(live)?;
         connection.pragma_update(None, "foreign_keys", true)?;
+        // Deleted notes are overwritten, not left readable in free pages; temporary tables never touch the disk.
+        connection.pragma_update(None, "secure_delete", true)?;
+        connection.pragma_update(None, "temp_store", "MEMORY")?;
         Ok(connection)
     }
 

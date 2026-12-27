@@ -20,6 +20,11 @@ const SERVICES = {
     name: 'Google Calendar', page: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token',
     scope: 'https://www.googleapis.com/auth/calendar.readonly', more: { access_type: 'offline', prompt: 'select_account consent' },
   },
+  /** Not a place to sync either: reading OneNote notebooks to import them. Uses the OneDrive client, which needs the delegated permission Notes.Read. */
+  onenote: {
+    name: 'OneNote', page: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize', token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+    scope: 'Notes.Read offline_access', more: { response_mode: 'query', prompt: 'select_account' },
+  },
 };
 /** A service Onespace signs in to. */
 export type ServiceId = keyof typeof SERVICES;
@@ -29,10 +34,12 @@ export const cloudName = (service: ServiceId): string => SERVICES[service].name;
 /** Where Microsoft sends phones back to. Its scheme can't have dots there. AndroidManifest.xml and Info.plist have it too. */
 const PHONE_REDIRECT = 'onespace://auth';
 
+const isMicrosoft = (service: ServiceId) => service === 'onedrive' || service === 'onenote';
+
 const fromSystem = (cloud: CloudAdapter, service: ServiceId) => (service === 'google' ? cloud.googleToken : null);
 
 function clientOf(os: Platform['os'], service: ServiceId): { id: string; secret: string } {
-  if (service === 'onedrive') return { id: CLIENTS.onedrive, secret: '' };
+  if (isMicrosoft(service)) return { id: CLIENTS.onedrive, secret: '' };
   return os === 'ios' ? { id: CLIENTS.google.ios, secret: '' } : CLIENTS.google.desktop;
 }
 /** False when this copy of Onespace was built without a client ID for it. */
@@ -40,8 +47,8 @@ export const canSignIn = ({ cloud, os }: Platform, service: ServiceId): boolean 
 
 function redirectFor(service: ServiceId, clientId: string, port: number | null): string {
   // Microsoft ignores the port only for "localhost"; Google prefers the number.
-  if (port !== null) return `http://${service === 'onedrive' ? 'localhost' : '127.0.0.1'}:${port}`;
-  return service !== 'onedrive' ? `${clientId.split('.').reverse().join('.')}:/auth` : PHONE_REDIRECT;
+  if (port !== null) return `http://${isMicrosoft(service) ? 'localhost' : '127.0.0.1'}:${port}`;
+  return !isMicrosoft(service) ? `${clientId.split('.').reverse().join('.')}:/auth` : PHONE_REDIRECT;
 }
 
 const base64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');

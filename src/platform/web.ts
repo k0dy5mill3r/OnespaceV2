@@ -1,6 +1,6 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import type { Database } from '@sqlite.org/sqlite-wasm';
-import { bindable, createRunningScheduler, hasExtension, safePath, storedName, webAddress } from './shared';
+import { bindable, createRunningScheduler, hasExtension, pageAddress, pageHead, safePath, storedName, webAddress } from './shared';
 import type { NotificationPermission, Platform, SqlValue } from './types';
 import { readDirectory, readEntry, readEntryText, readSafeDirectory, writeZip } from './zip';
 
@@ -31,7 +31,7 @@ export async function createWebPlatform(): Promise<Platform> {
         );
         if (next.selectValue('PRAGMA quick_check') !== 'ok') throw new Error('The database is damaged.');
       }
-      next.exec('PRAGMA foreign_keys = ON');
+      next.exec('PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY');
       return next;
     } catch (error) {
       next.close();
@@ -158,6 +158,16 @@ export async function createWebPlatform(): Promise<Platform> {
         }
         return { name: picked[0]!.webkitRelativePath.split('/')[0]!, files };
       },
+      async *readChunks(path) {
+        const all = read(path);
+        for (let at = 0; at < all.length; at += 1 << 20) yield all.slice(at, at + (1 << 20));
+      },
+      async writeChunks(path, chunks) {
+        safePath(path);
+        storage.set(path, await collect(async (sink) => {
+          for await (const chunk of chunks) await sink(chunk);
+        }));
+      },
       async exportFile(from, suggestedName) {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob(from));
@@ -201,6 +211,9 @@ export async function createWebPlatform(): Promise<Platform> {
     cloud: null,
     calendars: null,
     handwriting: null,
+    secrets: null,
+    biometric: null,
+    protectScreen: null,
     notifications: {
       survivesExit: false,
       onAction: null,
@@ -214,5 +227,16 @@ export async function createWebPlatform(): Promise<Platform> {
       }),
     },
     openUrl: async (url) => void window.open(webAddress(url), '_blank', 'noopener'),
+    // Most sites refuse this to other pages (CORS): then the link keeps the name from its address.
+    async webPage(url) {
+      const address = pageAddress(url);
+      if (!address) return null;
+      try {
+        const reply = await fetch(address, { signal: AbortSignal.timeout(10_000), credentials: 'omit', headers: { Accept: 'text/html' } });
+        return reply.ok && /html/i.test(reply.headers.get('content-type') ?? 'html') ? pageHead(await reply.text()) : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }

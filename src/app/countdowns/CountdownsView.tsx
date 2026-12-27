@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ALERT_CHOICES, isPast, landsOn, remaining, REPEAT_LABELS, waited } from '../../data/countdowns';
-import { addDays, atMinutes, daysBetween, formatDate, formatDateLong, formatTime, minutesOf, startOfDay } from '../../data/dates';
+import { ALERT_CHOICES, isPast, landsOn, nearBar, nearnessOf, remaining, REPEAT_LABELS, waited } from '../../data/countdowns';
+import { addDays, atMinutes, daysBetween, formatDate, formatDateLong, formatTime, formatWeekdayShort, minutesOf, startOfDay } from '../../data/dates';
 import { SUGGESTION_CATEGORIES, upcomingHolidays, type Holiday, type SuggestionCategory } from '../../data/holidays';
 import { newId, type Countdown, type Repeat } from '../../data/model';
 import { isUS } from '../../data/region';
@@ -12,7 +12,7 @@ import { useAutoForm, useData, useNow, useSession, type Session } from '../sessi
 import { contextMenu, menuButton, report, run, show, toast, type MenuEntry } from '../ui/host';
 import { Icon } from '../ui/Icon';
 import { Button, Drawer, IconButton } from '../ui/overlays';
-import { accent, Bar, Body, ColorInput, DateInput, EmojiInput, Empty, Form, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile, TimeInput, Toggle } from '../ui/parts';
+import { accent, Bar, Body, ColorInput, DateInput, EmojiInput, Empty, Form, NearCard, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile, TimeInput, Toggle } from '../ui/parts';
 
 const draft = (more: Partial<Countdown> = {}): Countdown => ({
   id: newId(), title: '', emoji: '🎉', colorIndex: 0, targetAt: addDays(startOfDay(Date.now()), 7), allDay: true, repeat: 'NONE', notes: '', remindMinutesBefore: 24 * 60,
@@ -46,28 +46,27 @@ function daysLabel(c: Countdown, now: number): [string, string] {
   return [Math.abs(days).toLocaleString(), days < 0 ? (days === -1 ? 'day ago' : 'days ago') : days === 1 ? 'day' : 'days'];
 }
 
-/** Every countdown card is the same small size, whatever it counts to. */
+/** "Today", "Tomorrow", "12 days", "3 days ago". */
+function daysText(c: Countdown, days: number, now: number): string {
+  if (days === 0) return c.allDay || !isPast(c, now) ? 'Today' : 'Passed';
+  if (days === 1) return 'Tomorrow';
+  if (days < 0) return days === -1 ? '1 day ago' : `${(-days).toLocaleString()} days ago`;
+  return `${days.toLocaleString()} days`;
+}
+
+/** A countdown as one low tile, all the same size: its emoji, title over date and weekday, a pill with the days left, and a thin bar of how near it is. */
 export function CountdownCard({ countdown: c, selected = false }: { countdown: Countdown; selected?: boolean }) {
   const session = useSession();
   const now = useNow();
-  const [number, unit] = daysLabel(c, now);
+  const day = landsOn(c, now);
+  const days = daysBetween(now, day);
   return (
-    <a
-      href={hrefFor('countdowns', c.id)} aria-current={selected ? 'true' : undefined} onContextMenu={contextMenu(() => countdownMenu(session, c))}
-      className={`relative flex h-44 flex-col items-center justify-between rounded-card px-3 py-3.5 text-center ${selected ? 'bg-primary-soft' : 'bg-card hover:bg-card-hover'}`}
-    >
-      <Ring size={88} width={5} value={isPast(c, now) ? 1 : waited(c, now)} color={accent(c.colorIndex)}>
-        <span className="block text-[26px] font-semibold tracking-tight">{number}</span>
-        <span className="mt-1 block text-xs text-on-surface-variant">{unit}</span>
-      </Ring>
-      <span className="w-full">
-        <span className="block truncate font-medium">
-          {c.emoji} {c.title || 'Untitled'}
-        </span>
-        <span className="block truncate text-sm text-on-surface-variant">{formatDate(landsOn(c, now))}</span>
-      </span>
-      {c.pinned && <Icon name="pin" size={15} className="absolute top-3 right-3 text-on-surface-variant" />}
-    </a>
+    <NearCard
+      href={hrefFor('countdowns', c.id)} selected={selected} onContextMenu={contextMenu(() => countdownMenu(session, c))}
+      icon={c.emoji || <Icon name="hourglass" size={20} />} tint={accent(c.colorIndex)} title={c.title || 'Untitled'}
+      after={c.pinned && <Icon name="pin" size={13} className="shrink-0 text-on-surface-variant" />}
+      line={`${formatDate(day)} · ${formatWeekdayShort(day)}`} pill={daysText(c, days, now)} tone={nearnessOf(Math.max(days, 0))} bar={nearBar(days)}
+    />
   );
 }
 
@@ -175,7 +174,7 @@ export function CountdownsView({ id }: { id: string | null }) {
   const past = byDate.filter((c) => isPast(c, now)).sort((a, b) => b.targetAt - a.targetAt);
   const open = countdowns.find((c) => c.id === id) ?? (twoPane && id === null ? (ahead[0] ?? past[0]) : undefined);
   const grid = (list: Countdown[]) => (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
+    <div className="grid max-w-[1100px] grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-2 sm:gap-3">
       {list.map((c) => (
         <CountdownCard key={c.id} countdown={c} selected={c === open} />
       ))}
@@ -197,7 +196,7 @@ export function CountdownsView({ id }: { id: string | null }) {
                 icon="hourglass" title="What are you looking forward to?"
                 action={<div className="flex flex-wrap justify-center gap-2"><Button kind="filled" onClick={() => newCountdown()}>New countdown</Button><Button kind="soft" onClick={openSuggestions}>See holidays</Button></div>}
               >
-                Trips, birthdays, the last day of school. The ring closes as the day gets nearer.
+                Trips, birthdays, the last day of school. The bar fills as the day gets nearer.
               </Empty>
             )}
             {ahead.length > 0 && <Section title="Coming up" count={ahead.length}>{grid(ahead)}</Section>}

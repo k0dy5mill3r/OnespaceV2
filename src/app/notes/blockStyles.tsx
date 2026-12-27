@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Block, BlockType } from '../../data/model';
 import { numberAt } from '../../data/notes/editor';
-import { isClosed, isToggle, NOTE_IMAGES, readBlocks, type BlockStyle } from '../../data/notes/content';
-import { siteName } from '../../data/notes/links';
+import { isClosed, isToggle, linkTitle as savedLinkTitle, NOTE_IMAGES, readBlocks, type BlockStyle } from '../../data/notes/content';
+import { lookUpTitle, titleFromUrl } from '../../data/notes/links';
 import { titleOf } from '../../data/pages';
 import { Picture } from '../pictures';
 import { useData, useSession } from '../session';
@@ -31,7 +31,7 @@ export const BLOCK_OPTIONS: BlockOption[] = [
   { type: 'CODE', label: 'Code', hint: 'Monospaced snippet', badge: '{ }' },
   { type: 'DIVIDER', label: 'Break', hint: 'A divider between sections', icon: 'more' },
   { type: 'IMAGE', label: 'Picture', hint: 'A photo in line with your text', icon: 'photo' },
-  { type: 'LINK', label: 'Link', hint: 'A web page, as a card', icon: 'link' },
+  { type: 'LINK', label: 'Link', hint: 'A web page, by its title', icon: 'link' },
   { type: 'PAGE', label: 'Page', hint: 'A sub-page inside this one', icon: 'note' },
 ];
 /** Styles a line of text can have. */
@@ -96,17 +96,41 @@ export const Break = () => (
   </span>
 );
 
-export function LinkCard({ url }: { url: string }) {
+/**
+ * A link as OneNote shows one: its page's title, blue and underlined, in the text. While the title is unknown it shows
+ * words from the address and asks the page; `onTitle` keeps what it finds (only for a link pasted to wait for it).
+ */
+export function LinkText({ block, onTitle }: { block: Block; onTitle?: (title: string) => void }) {
   const { platform } = useSession();
+  const url = block.text;
+  const saved = savedLinkTitle(block);
+  const [found, setFound] = useState<{ url: string; title: string } | null>(null);
+  const keep = useRef(onTitle);
+  keep.current = onTitle;
+  useEffect(() => {
+    if (saved) return;
+    let current = true;
+    void lookUpTitle((u) => platform.webPage(u), url).then((title) => {
+      if (!current || !title) return;
+      setFound({ url, title });
+      keep.current?.(title);
+    });
+    return () => {
+      current = false;
+    };
+  }, [platform, url, saved]);
+  const title = saved ?? (found?.url === url ? found.title : null) ?? titleFromUrl(url);
   return (
-    <button type="button" title={url} onClick={() => void platform.openUrl(url).catch(report)} className="flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3 text-left hover:bg-card-hover">
-      <Icon name="link" className="text-on-surface-variant" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{siteName(url)}</span>
-        <span className="block truncate text-sm text-on-surface-variant">{url.replace(/^https?:\/\//, '')}</span>
-      </span>
-      <Icon name="open" size={18} className="text-on-surface-variant" />
-    </button>
+    <a
+      href={url} target="_blank" rel="noopener noreferrer" title={url}
+      onClick={(e) => {
+        e.preventDefault();
+        void platform.openUrl(url).catch(report);
+      }}
+      className="text-primary underline decoration-1 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-2"
+    >
+      {title}
+    </a>
   );
 }
 
@@ -140,7 +164,7 @@ export function NotePreview({ pageId }: { pageId: string }) {
           ) : b.type === 'IMAGE' ? (
             <Picture path={`${NOTE_IMAGES}/${b.text}`} className="max-w-full rounded-2xl" />
           ) : b.type === 'LINK' ? (
-            <LinkCard url={b.text} />
+            <LinkText block={b} />
           ) : b.type === 'PAGE' ? (
             <span className="font-medium">{pages.filter((p) => p.id === b.childPageId).map(titleOf)}</span>
           ) : (

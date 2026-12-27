@@ -12,7 +12,7 @@ import { startStore } from '../startup';
 import { toHtml, toPlainText, type DocLine, type NoteDoc } from './document';
 import { safeFileName, toMarkdown } from './markdown';
 import { startMirror } from './mirror';
-import { exportAllNotes, exportNoteMarkdown, exportNoteWord, type Drawing } from './notes';
+import { exportAllNotes, exportNoteMarkdown, exportNotesToFolder, exportNoteWord, type Drawing } from './notes';
 import { pageEnds, writePdf } from './pdf';
 
 const draw: Drawing = {
@@ -38,6 +38,7 @@ async function make() {
         folder.set(path, new TextDecoder().decode(await web.files.read(from)));
       },
       remove: async (_, path) => void folder.delete(path),
+      release: async () => undefined,
     },
   };
   await openData(platform);
@@ -99,14 +100,41 @@ it('writes one note as Markdown or Word, and leaves no work files', async () => 
 });
 
 it('exports everything in folders like the notebooks', async () => {
-  const { platform, store, saved, add } = await make();
+  const { platform, store, saved, add, book } = await make();
   await add('kitchen');
-  await exportAllNotes(store, platform, draw, 'word', () => undefined);
-  await exportAllNotes(store, platform, draw, 'markdown', () => undefined);
-  expect(Object.keys(unzipSync(saved.get('Onespace notes (Word).zip')!))).toEqual(['Home- plans/Kitchen.docx', 'Home- plans/kitchen (2).docx']);
+  const styled = await createPage(store, { parentId: book, title: 'Styled' }, (id) => [
+    newBlock(id, 1, { type: 'H1', text: 'Big' }), newBlock(id, 2, { type: 'TODO', text: 'Paint', checked: true }), newBlock(id, 3, { type: 'BULLET', text: 'Sub' }),
+  ]);
+  const sub = await createPage(store, { parentId: styled, title: 'Deeper' });
+  expect(sub).toBeTruthy();
+  // The notebook is no note, so Word leaves it out; Markdown writes a page for it.
+  expect(await exportAllNotes(store, platform, draw, 'word', () => undefined)).toBe(4);
+  expect(await exportAllNotes(store, platform, draw, 'markdown', () => undefined)).toBe(5);
+  const word = unzipSync(saved.get('Onespace notes (Word).zip')!);
+  expect(Object.keys(word)).toEqual(['Home- plans/Kitchen.docx', 'Home- plans/kitchen (2).docx', 'Home- plans/Styled/Deeper.docx', 'Home- plans/Styled.docx']);
+  const doc = strFromU8(unzipSync(word['Home- plans/Styled.docx']!)['word/document.xml']!);
+  expect(doc).toContain('<w:pStyle w:val="Heading1"/>');
+  expect(doc).toContain('☑');
   const md = unzipSync(saved.get('Onespace notes (Markdown).zip')!);
-  expect(Object.keys(md).filter((k) => k.endsWith('.md')).sort()).toEqual(['Home- plans.md', 'Home- plans/Kitchen.md', 'Home- plans/kitchen (2).md']);
+  expect(Object.keys(md).filter((k) => k.endsWith('.md')).sort()).toEqual(['Home- plans.md', 'Home- plans/Kitchen.md', 'Home- plans/Styled.md', 'Home- plans/Styled/Deeper.md', 'Home- plans/kitchen (2).md']);
+  expect(Object.keys(md)).toContain('Home- plans/attachments/cat.jpg');
   expect(strFromU8(md['Home- plans.md']!)).toContain('[Kitchen](Home-%20plans/Kitchen.md)');
+  expect(strFromU8(md['Home- plans/Styled.md']!)).toContain('# Big\n\n- [x] Paint\n- Sub');
+  // Cancelled: nothing counted.
+  platform.files.exportFile = async () => false;
+  expect(await exportAllNotes(store, platform, draw, 'markdown', () => undefined)).toBeNull();
+});
+
+it('exports the same Markdown tree into a folder, leaving what was there', async () => {
+  const { platform, store, folder, note } = await make();
+  folder.set('Onespace Export/mine.txt', 'kept');
+  expect(await exportNotesToFolder(store, platform, draw, 'f', () => undefined)).toBe(2);
+  expect([...folder.keys()].sort()).toEqual([
+    'Onespace Export/Home- plans.md', 'Onespace Export/Home- plans/Kitchen.md', 'Onespace Export/Home- plans/attachments/Kitchen-handwriting-' + note.slice(0, 6) + '.png',
+    'Onespace Export/Home- plans/attachments/cat.jpg', 'Onespace Export/mine.txt',
+  ]);
+  expect(folder.get('Onespace Export/Home- plans/Kitchen.md')).toContain('About Kitchen');
+  expect(await platform.files.list('cache/notes')).toEqual([]);
 });
 
 it('escapes what pasted HTML and plain text need', () => {

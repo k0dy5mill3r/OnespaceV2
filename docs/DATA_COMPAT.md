@@ -14,7 +14,7 @@ stored by name. Money is whole cents. `sortOrder` is REAL.
 
 | Table | Columns |
 |---|---|
-| `pages` | id PK, folderId? (unused since v3), parentId?, title, icon?, coverColor? INT, isFavorite, trashedAt?, sortOrder, createdAt, updatedAt, ink TEXT, paper, items TEXT ='', isFolder =0, projectId? |
+| `pages` | id PK, folderId? (unused since v3), parentId?, title, icon?, coverColor? INT (0–7 Kotlin accents, 8–11 newer ones, 0x1000000 + RGB custom; Kotlin reads it modulo 8), icon? ("" = symbol, null = default by name and kind), isFavorite, trashedAt?, sortOrder, createdAt, updatedAt, ink TEXT, paper, items TEXT ='', isFolder =0, projectId? |
 | `blocks` | id PK, pageId → pages CASCADE, type, text, checked, indent, childPageId?, sortOrder |
 | `countdowns` | id PK, title, emoji, colorIndex, targetAt, allDay, repeat, notes, remindMinutesBefore?, pinned, createdAt, holiday? |
 | `assets` | id PK, name, category, location, brand, model, serial, purchasedAt?, warrantyUntil?, notes, createdAt, year?, plate ='', odometer?, odometerAt? |
@@ -96,11 +96,14 @@ markdown_folder, markdown_synced_at, backup_folder, last_backup_at, onedrive_bac
 - `reminders.seedIfEmpty` and `sweepPhotos`, and setting every alarm again after a restore. Needed with Reminders and Countdowns.
 - Automatic folder and OneDrive backups (`AutoBackup`).
 
+**Password-protected backups (shared app only, `data/backupCrypto.ts`).** Optional, named `….zip.enc`: the ordinary `.zip` above, encrypted. Header: `OSBKENC1`, PBKDF2-SHA-256 iterations (u32 BE), salt (16 bytes), piece size (u32 BE, 1 MiB). Then each piece: IV (12) + AES-256-GCM ciphertext + tag (16); its additional data is the 32-byte header, the piece number (u32 BE) and 1 for the last piece, else 0. Restore recognizes the header, asks for the password and restores the decrypted `.zip` as usual. Plain `.zip` backups are unchanged; the Kotlin app can only read those.
+
 ## 3. Notes importers
 
 Every import creates a new top-level page holding the results. None changes existing notes.
-Ported to `src/data/import/` and `src/data/export/`. OneNote differs: instead of signing in to Microsoft, the shared app reads files exported from OneNote
-(`.mht`, `.mhtml`, `.html`; `onenote.ts`). Those hold ink only as pictures, so it can't be edited.
+Ported to `src/data/import/` and `src/data/export/`. OneNote comes two ways: after signing in to Microsoft (`onenoteAccount.ts`, `onenotePage.ts`: the Kotlin rules below, with ink and placed pictures), or from files
+exported from OneNote (`.mht`, `.mhtml`, `.html`; `onenote.ts`), which hold ink only as pictures, so it can't be edited. Unlike the Kotlin app, a OneNote import is written
+in one step at the end, so pages OneNote won't send after a second try come in as titles only and aren't remembered for later; sub-pages go inside their page.
 
 | Source | Entry point | Rules to keep |
 |---|---|---|

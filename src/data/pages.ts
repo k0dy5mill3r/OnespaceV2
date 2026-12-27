@@ -23,6 +23,75 @@ export function tintOf(p: Page): number {
   return ((hash % 8) + 8) % 8;
 }
 
+/**
+ * Colors in `coverColor`: 0–7 are the Kotlin app's accents, 8–11 four more, and CUSTOM_COLOR + 0xRRGGBB one the person mixed.
+ * The Kotlin app takes any of them modulo 8, so 8–11 show there as 0–3 (their nearest) and custom ones as one of its own.
+ */
+export const CUSTOM_COLOR = 0x1000000;
+export const PAGE_COLORS: readonly (readonly [string, number])[] = [
+  ['Blue', 4], ['Indigo', 8], ['Purple', 0], ['Pink', 1], ['Warm coral', 9], ['Orange', 2], ['Honey amber', 10], ['Emerald', 3], ['Teal', 5], ['Cyan', 11], ['Slate', 7],
+];
+export const isCustomColor = (c: number): boolean => c >= CUSTOM_COLOR && c < 2 * CUSTOM_COLOR;
+/** `#rrggbb` as a `coverColor`. */
+export const customColor = (hex: string): number => CUSTOM_COLOR + (parseInt(hex.replace('#', '').slice(0, 6), 16) || 0);
+export const hexOfColor = (c: number): string => `#${(c - CUSTOM_COLOR).toString(16).padStart(6, '0')}`;
+
+/** Its chosen color with the newer ones kept, which `tintOf` folds into 0–7 like the Kotlin app. */
+export function colorOf(p: Page): number {
+  const c = p.coverColor;
+  return c !== null && ((c >= 0 && c < 12) || isCustomColor(c)) ? c : tintOf(p);
+}
+
+/** Words in a title that pick the icon of a page that has none; the first that matches. */
+const NAMED_ICONS: readonly (readonly [RegExp, string])[] = [
+  [/\b(sound|audio|media|mix)/i, '🎛️'],
+  [/\badmin/i, '📋'],
+  [/\bproject/i, '🚀'],
+  [/\b(repair|fix)/i, '🛠️'],
+  [/\b(ministr|church|worship)/i, '⛪'],
+];
+
+/** The icon a page's name picks when it has none chosen, or null. */
+export function namedIcon(p: Page): string | null {
+  for (const [words, icon] of NAMED_ICONS) if (words.test(p.title)) return icon;
+  return null;
+}
+
+/** What a page shows without a chosen icon: by its name, else 📓 notebook, 📁 folder, ✍️ handwritten note, 📝 note. */
+export function defaultIcon(p: Page, inked = false): string {
+  const named = namedIcon(p);
+  if (named) return named;
+  if (p.parentId === null && p.projectId === null) return '📓';
+  if (p.isFolder) return '📁';
+  return inked ? '✍️' : '📝';
+}
+
+/** The emoji a page shows. "" is a symbol in the page's color, which the Kotlin app shows as its own symbol too. */
+export const iconOf = (p: Page, inked = false): string => p.icon ?? defaultIcon(p, inked);
+
+/** The colors new notebooks (indigo) and new folders (honey amber) start with. */
+export const NOTEBOOK_COLOR = 8;
+export const FOLDER_COLOR = 10;
+
+/**
+ * The drawn icon a page shows in place of an emoji. With none chosen and none by name: a journal, a folder (honey gold until it has
+ * another color) or a note sheet, with a pen once it has handwriting. "" is the folder (a note's sheet) in its color; a notebook's 📓
+ * and any 📁 draw too. Null: show `iconOf`.
+ */
+export type PageGlyph = 'notebook' | 'folder' | 'gold-folder' | 'note' | 'inked';
+export function glyphOf(p: Page, inked = false): PageGlyph | null {
+  const notebook = p.parentId === null && p.projectId === null;
+  const sheet = inked ? 'inked' : 'note';
+  const folder = p.coverColor === null || p.coverColor === FOLDER_COLOR ? 'gold-folder' : 'folder';
+  if (p.icon === null) return namedIcon(p) ? null : notebook ? 'notebook' : p.isFolder ? folder : sheet;
+  if (p.icon === '') return isContainer(p) ? (p.coverColor === FOLDER_COLOR ? 'gold-folder' : 'folder') : sheet;
+  if (p.icon === '📁') return 'gold-folder';
+  return p.icon === '📓' && notebook ? 'notebook' : null;
+}
+
+/** Ids of the notes with handwriting, read without loading it. */
+export const INKED_SQL = `SELECT id FROM pages WHERE trashedAt IS NULL AND instr(substr(ink, 1, 400), '"points"') > 0`;
+
 export interface PageTree {
   byId: Map<string, Page>;
   /** Notebooks first, then any page whose parent is gone. */
@@ -156,6 +225,83 @@ export async function reorderPage(store: Store, page: Page, delta: -1 | 1): Prom
   await store.write(siblings.flatMap((p, i) => (p.sortOrder === i + 1 ? [] : [update('pages', p.id, { sortOrder: i + 1 })])));
 }
 
+/** Leaves out pages that are inside another of the list: they move with it. */
+const topmost = (pages: readonly Page[], list: readonly Page[]): Page[] =>
+  list.filter((p, i) => list.findIndex((o) => o.id === p.id) === i && !list.some((o) => o.id !== p.id && withDescendants(pages, o.id).includes(p.id)));
+
+/** Statements that move pages into `parentId` in this order, with their links, numbering the rows that changed place. */
+function placement(moving: readonly Page[], parentId: string | null, order: readonly Page[]): SqlStatement[] {
+  const ids = new Set(moving.map((p) => p.id));
+  const now = Date.now();
+  return [
+    ...unlink(moving.filter((p) => p.parentId !== parentId).map((p) => p.id)),
+    ...order.flatMap((p, i) => {
+      const changes: Record<string, number | string | null | boolean> = p.sortOrder === i + 1 ? {} : { sortOrder: i + 1 };
+      if (ids.has(p.id) && p.parentId !== parentId) Object.assign(changes, { parentId, updatedAt: now, isFolder: parentId !== null && isContainer(p) });
+      return Object.keys(changes).length === 0 ? [] : [update('pages', p.id, changes)];
+    }),
+    ...(parentId === null ? [] : moving.filter((p) => p.parentId !== parentId).map((p) => link(parentId, p.id))),
+  ];
+}
+
+/**
+ * Moves pages, with what's inside them, into `parentId` just before `beforeId` (null: at the end), in one write. `order` is the
+ * siblings as the list shows them, which becomes their own order; without it, their saved order. Pages that can't go there stay.
+ * Resolves to how many moved.
+ */
+export async function placePages(store: Store, list: readonly Page[], parentId: string | null, beforeId: string | null, order?: readonly string[]): Promise<number> {
+  const { pages } = store.get();
+  const tree = pageTree(pages);
+  const moving = topmost(pages, list).filter((p) => p.id !== beforeId && (p.parentId === parentId || canMove(pages, p, parentId)));
+  if (moving.length === 0) return 0;
+  const ids = new Set(moving.map((p) => p.id));
+  const now = parentId === null ? tree.roots : tree.children(parentId);
+  const shown = order ? [...order.flatMap((id) => now.filter((p) => p.id === id)), ...now.filter((p) => !order.includes(p.id))] : now;
+  const rest = shown.filter((p) => !ids.has(p.id));
+  const at = beforeId === null ? -1 : rest.findIndex((p) => p.id === beforeId);
+  rest.splice(at < 0 ? rest.length : at, 0, ...moving);
+  await relink(store, placement(moving, parentId, rest), [...moving.map((p) => p.parentId), parentId]);
+  return moving.length;
+}
+
+/** Where a folder for these pages can go: the notebook or folder `anchor` is in, or the nearest one around it. */
+export function folderHome(pages: readonly Page[], anchor: Page): Page | undefined {
+  return pageTree(pages).path(anchor.id).slice(0, -1).findLast(isContainer);
+}
+
+/**
+ * Makes a folder where `anchor` is and moves the pages, `anchor` first, into it in one write. Resolves to the folder's id,
+ * or null when none of them can go into a folder there.
+ */
+export async function groupIntoFolder(store: Store, anchor: Page, list: readonly Page[], title = 'New folder'): Promise<string | null> {
+  const { pages } = store.get();
+  const home = folderHome(pages, anchor);
+  if (!home) return null;
+  const moving = topmost(pages, [anchor, ...list]).filter((p) => p.projectId === null && p.id !== home.id && !withDescendants(pages, p.id).includes(home.id));
+  if (moving.length === 0) return null;
+  const folder = pageRows(pages, { parentId: home.id, title, folder: true, coverColor: FOLDER_COLOR });
+  // The folder takes the anchor's place when the anchor was right in there.
+  const sortOrder = anchor.parentId === home.id && moving.includes(anchor) ? anchor.sortOrder : folder.row.sortOrder;
+  await relink(store, [
+    ...folder.statements.map((s, i) => (i === 0 ? insert('pages', { ...folder.row, sortOrder }) : s)),
+    ...placement(moving, folder.id, moving),
+  ], [...moving.map((p) => p.parentId), home.id]);
+  return folder.id;
+}
+
+export type PageSort = 'custom' | 'created' | 'createdOldest' | 'modified' | 'title';
+export const PAGE_SORTS: [PageSort, string][] = [['custom', 'Custom order'], ['created', 'Date created (newest)'], ['createdOldest', 'Date created (oldest)'], ['modified', 'Date modified'], ['title', 'Title']];
+
+/** Pages in the chosen order. Custom is their saved order, which dragging changes. */
+export function sortPages(list: readonly Page[], sort: PageSort): Page[] {
+  const out = [...list];
+  if (sort === 'custom') return out.sort((a, b) => a.sortOrder - b.sortOrder);
+  if (sort === 'created') return out.sort((a, b) => b.createdAt - a.createdAt);
+  if (sort === 'createdOldest') return out.sort((a, b) => a.createdAt - b.createdAt);
+  if (sort === 'modified') return out.sort((a, b) => b.updatedAt - a.updatedAt);
+  return out.sort((a, b) => titleOf(a).localeCompare(titleOf(b), undefined, { sensitivity: 'base', numeric: true }));
+}
+
 /** Copies a note's writing, handwriting and pictures right after it. Both show the same picture files. */
 export async function duplicateNote(store: Store, page: Page): Promise<string> {
   const id = newId();
@@ -176,6 +322,24 @@ export async function duplicateNote(store: Store, page: Page): Promise<string> {
 const setTrashed = (list: string[], at: number | null): SqlStatement[] => list.map((id) => update('pages', id, { trashedAt: at }));
 
 export const trashPage = (store: Store, id: string): Promise<void> => store.write(setTrashed(withDescendants(store.get().pages, id), Date.now()));
+
+/** The pages in `list` that aren't inside another of them: what's left after the others come along with them. */
+export function outermost(pages: readonly Page[], list: readonly Page[]): Page[] {
+  const ids = new Set(list.map((p) => p.id));
+  const byId = new Map(pages.map((p) => [p.id, p]));
+  return list.filter((p) => {
+    for (let up = p.parentId === null ? undefined : byId.get(p.parentId), seen = 0; up && seen < pages.length; up = up.parentId === null ? undefined : byId.get(up.parentId), seen++) {
+      if (ids.has(up.id)) return false;
+    }
+    return true;
+  });
+}
+
+/** Moves several pages to the trash, with everything inside them, in one write. */
+export function trashPages(store: Store, ids: readonly string[]): Promise<void> {
+  const { pages } = store.get();
+  return store.write(setTrashed([...new Set(ids.flatMap((id) => withDescendants(pages, id)))], Date.now()));
+}
 
 /** Brings a page back with everything inside it. A note whose folder or project is gone goes to Quick notes. */
 export async function restorePage(store: Store, page: Page): Promise<void> {

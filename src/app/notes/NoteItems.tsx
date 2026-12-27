@@ -11,6 +11,22 @@ export function NoteItems({ editor, items, locked, onPutInText }: { editor: Note
   return items.map((item) => <Item key={item.id} item={item} editor={editor} locked={locked} onPutInText={onPutInText} />);
 }
 
+export function itemMenu(editor: NoteEditor, item: NoteItem, onPutInText: (item: NoteItem) => void): MenuEntry[] {
+  const picture = item.kind === 'IMAGE';
+  return [
+    picture && { label: 'Open', icon: 'open', onSelect: () => viewPicture(`${NOTE_IMAGES}/${item.file}`) },
+    picture && { label: 'Put in the text', icon: 'text', onSelect: () => onPutInText(item) },
+    { label: picture ? 'Delete picture' : 'Delete text box', icon: 'trash', danger: true, onSelect: () => editor.setItems((editor.get().items ?? []).filter((i) => i.id !== item.id)) },
+  ];
+}
+
+/**
+ * While drawing, placed things let the pen through, so a right-click finds the picture under it here. Null when there's none.
+ */
+export function pictureAt(items: readonly NoteItem[], x: number, y: number): NoteItem | null {
+  return items.findLast((i) => i.kind === 'IMAGE' && x >= i.x && x <= i.x + i.w && y >= i.y && y <= i.y + i.h) ?? null;
+}
+
 function Item({ item, editor, locked, onPutInText }: { item: NoteItem; editor: NoteEditor; locked: boolean; onPutInText: (item: NoteItem) => void }) {
   const [drag, setDrag] = useState<{ x: number; y: number; w: number } | null>(null);
   const all = () => editor.get().items ?? [];
@@ -44,11 +60,7 @@ function Item({ item, editor, locked, onPutInText }: { item: NoteItem; editor: N
     };
   };
 
-  const menu = (): MenuEntry[] => [
-    picture && { label: 'Open', icon: 'open', onSelect: () => viewPicture(path) },
-    picture && { label: 'Put in the text', icon: 'text', onSelect: () => onPutInText(item) },
-    { label: picture ? 'Delete picture' : 'Delete text box', icon: 'trash', danger: true, onSelect: () => editor.setItems(all().filter((i) => i.id !== item.id)) },
-  ];
+  const menu = () => itemMenu(editor, item, onPutInText);
   const grip = 'absolute z-20 grid size-7 touch-none place-items-center rounded-full bg-raised text-on-surface-variant shadow-float pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100';
   return (
     <div

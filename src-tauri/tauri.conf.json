@@ -10,9 +10,9 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "create": false, "title": "Onespace", "width": 1200, "height": 800, "minWidth": 380, "minHeight": 500 }],
+    "windows": [{ "create": false, "title": "Onespace", "width": 1200, "height": 800, "minWidth": 380, "minHeight": 500, "dragDropEnabled": false }],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://api.open-meteo.com https://geocoding-api.open-meteo.com",
+      "csp": "default-src 'self'; script-src 'self'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'self'; base-uri 'self'; form-action 'none'; img-src 'self' asset: http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://api.open-meteo.com https://geocoding-api.open-meteo.com",
       "assetProtocol": { "enable": true, "scope": ["$APPLOCALDATA/files/**"] }
     }
   },

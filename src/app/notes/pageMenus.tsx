@@ -2,13 +2,17 @@ import { useState } from 'react';
 import type { Page, PaperStyle } from '../../data/model';
 import { toHtml, toPlainText } from '../../data/export/document';
 import { exportNoteMarkdown, exportNoteWord, noteDoc } from '../../data/export/notes';
-import { createPage, duplicateNote, editPage, isContainer, pageTree, quickNotebook, reorderPage, restorePage, tintOf, titleOf, trashPage } from '../../data/pages';
+import { colorOf, createPage, duplicateNote, editPage, FOLDER_COLOR, folderHome, groupIntoFolder, isContainer, NOTEBOOK_COLOR, PAGE_COLORS, pageTree, quickNotebook, reorderPage, outermost, restorePage, titleOf, trashPage, trashPages } from '../../data/pages';
+import type { Store } from '../../data/store';
 import { getRoute, go } from '../router';
 import { flushAll, useSession, type Session } from '../session';
 import { run, show, toast, type MenuEntry } from '../ui/host';
 import { Button, Drawer } from '../ui/overlays';
 import { ColorInput, EmojiInput, Form, TextInput } from '../ui/parts';
 import { drawing } from './drawing';
+import { reviewFormatting } from './FormatReview';
+import { customizeLook } from './IconColor';
+import { chosenWith, clearSelection } from './organize';
 import { pickPlaceFor } from './pickers';
 
 /** The notebook or folder the Notes view is showing, if any. */
@@ -59,7 +63,7 @@ function LookForm({ heading, action, initial, save, close }: { heading: string; 
             <EmojiInput value={value.icon} onChange={(icon) => setValue({ ...value, icon })} />
             <TextInput label="Name" value={value.title} autoFocus onChange={(title) => setValue({ ...value, title })} />
           </div>
-          <ColorInput value={value.coverColor} onChange={(coverColor) => setValue({ ...value, coverColor })} />
+          <ColorInput value={value.coverColor} colors={PAGE_COLORS} onChange={(coverColor) => setValue({ ...value, coverColor })} />
         </Form>
       </form>
     </Drawer>
@@ -72,8 +76,8 @@ function EditLook({ id, close }: { id: string; close: () => void }) {
   if (!page) return null;
   return (
     <LookForm
-      heading="Name, icon and color" action="Save" initial={{ title: page.title, icon: page.icon ?? '', coverColor: tintOf(page) }} close={close}
-      save={(look) => editPage(store, id, { ...look, icon: look.icon || null })}
+      heading="Name, icon and color" action="Save" initial={{ title: page.title, icon: page.icon ?? '', coverColor: colorOf(page) }} close={close}
+      save={(look) => editPage(store, id, { ...look, icon: look.icon === (page.icon ?? '') ? page.icon : look.icon || null })}
     />
   );
 }
@@ -89,11 +93,14 @@ function NewContainer({ parent, close }: { parent: Page | null; close: () => voi
   return (
     <LookForm
       heading={parent ? `New folder in ${titleOf(parent)}` : 'New notebook'} action={parent ? 'Add folder' : 'Add notebook'} close={close}
-      initial={{ title: '', icon: parent ? '' : '📓', coverColor: parent ? tintOf(parent) : store.get().pages.filter((p) => p.parentId === null).length % 8 }}
-      save={async ({ title, icon, coverColor }) => go('notes', await createPage(store, { parentId: parent?.id ?? null, title, icon: icon || null, coverColor, folder: parent !== null }))}
+      initial={{ title: '', icon: '', coverColor: parent ? FOLDER_COLOR : NOTEBOOK_COLOR }}
+      save={async (look) => void (await addContainer(store, parent, look))}
     />
   );
 }
+/** Adds a notebook (no parent) or a folder. The view stays where it is, and the new row shows up in the list. */
+export const addContainer = (store: Store, parent: Page | null, { title, icon, coverColor }: { title: string; icon: string; coverColor: number }): Promise<string> =>
+  createPage(store, { parentId: parent?.id ?? null, title, icon: icon || null, coverColor, folder: parent !== null });
 export const newNotebook = (): void => show((close) => <NewContainer parent={null} close={close} />);
 export const newFolder = (parent: Page): void => show((close) => <NewContainer parent={parent} close={close} />);
 
@@ -101,14 +108,41 @@ export const newFolder = (parent: Page): void => show((close) => <NewContainer p
 
 const PAPER: [PaperStyle, string][] = [['BLANK', 'Blank paper'], ['RULED', 'Ruled paper'], ['GRID', 'Grid paper'], ['DOTS', 'Dotted paper']];
 
-export const trash = ({ store }: Session, page: Page) =>
-  run(async () => {
-    await flushAll();
-    const { view, id } = getRoute();
-    if (view === 'notes' && id !== null && pageTree(store.get().pages).path(id).some((p) => p.id === page.id)) go('notes', page.parentId);
-    await trashPage(store, page.id);
-    toast(`Moved ${titleOf(page)} to the trash`, () => restorePage(store, page));
+/** Moves a page to the trash. When what's open is in it, the main notes list shows instead, never the trash. */
+export async function trashAndStay(store: Store, page: Page): Promise<void> {
+  await flushAll();
+  const { view, id } = getRoute();
+  if (view === 'notes' && id !== null && pageTree(store.get().pages).path(id).some((p) => p.id === page.id)) go('notes');
+  await trashPage(store, page.id);
+  toast(`Moved ${titleOf(page)} to the trash`, () => restorePage(store, page));
+}
+export const trash = ({ store }: Session, page: Page) => run(() => trashAndStay(store, page));
+
+/**
+ * Moves the pages picked with Ctrl or Cmd and a click to the trash in one write, and lets go of them. Like one page,
+ * it leaves the view where it is, unless what's open goes too: then the main notes list shows. Undo brings them all back.
+ */
+export async function trashPicked(store: Store, list: readonly Page[]): Promise<void> {
+  const pages = store.get().pages;
+  const roots = outermost(pages, list.filter((p) => p.projectId === null && p.trashedAt === null));
+  if (roots.length === 0) return;
+  await flushAll();
+  const { view, id } = getRoute();
+  if (view === 'notes' && id !== null && pageTree(pages).path(id).some((p) => roots.some((r) => r.id === p.id))) go('notes');
+  await trashPages(store, roots.map((p) => p.id));
+  clearSelection();
+  toast(roots.length === 1 ? `Moved ${titleOf(roots[0]!)} to the trash` : `Moved ${roots.length} pages to the trash`, async () => {
+    for (const r of roots) await restorePage(store, store.get().pages.find((p) => p.id === r.id) ?? r);
   });
+}
+
+/** The trash entry of a page's menu: the whole selection when the page is in it. */
+function trashEntry(session: Session, page: Page): MenuEntry {
+  const list = chosenWith(session.store.get().pages, page);
+  return list.length > 1
+    ? { label: `Delete selected (${list.length})`, icon: 'trash', danger: true, onSelect: run(() => trashPicked(session.store, list)) }
+    : { label: 'Move to trash', icon: 'trash', danger: true, onSelect: trash(session, page) };
+}
 
 const arrange = ({ store }: Session, page: Page): MenuEntry[] => [
   { label: 'Move to', icon: 'move', onSelect: () => pickPlaceFor(page) },
@@ -116,7 +150,8 @@ const arrange = ({ store }: Session, page: Page): MenuEntry[] => [
   { label: 'Move down', icon: 'arrowDown', onSelect: run(() => reorderPage(store, page, 1)) },
 ];
 
-const look = (page: Page): MenuEntry => ({ label: 'Name, icon and color', icon: 'edit', onSelect: () => editLook(page) });
+const look = (page: Page): MenuEntry => ({ label: 'Rename', icon: 'edit', onSelect: () => editLook(page) });
+const restyle = (page: Page): MenuEntry => ({ label: 'Change icon & color', icon: 'star', onSelect: () => customizeLook(page) });
 const favorite = ({ store }: Session, page: Page): MenuEntry => ({
   label: page.isFavorite ? 'Remove from favorites' : 'Add to favorites', icon: 'star', onSelect: run(() => editPage(store, page.id, { isFavorite: !page.isFavorite })),
 });
@@ -145,8 +180,10 @@ export function noteMenu(session: Session, page: Page, pdf?: () => void): MenuEn
     });
   return [
     look(page),
-    ...(own ? [] : [{ label: 'New page inside', icon: 'plus' as const, onSelect: () => newNote(session, page.id) }, favorite(session, page), ...arrange(session, page), { label: 'Duplicate', icon: 'copy' as const, onSelect: duplicate }]),
+    restyle(page),
+    ...(own ? [] : [{ label: 'New page inside', icon: 'plus' as const, onSelect: () => newNote(session, page.id) }, groupEntry(session, page), favorite(session, page), ...arrange(session, page), { label: 'Duplicate', icon: 'copy' as const, onSelect: duplicate }]),
     { label: 'Copy with formatting', icon: 'text', onSelect: copyText },
+    { label: 'Check formatting', icon: 'bulb', onSelect: () => reviewFormatting([page.id]) },
     '-',
     ...(pdf ? [{ label: 'PDF', icon: 'share' as const, onSelect: pdf }] : []),
     { label: 'Word document', icon: 'share', onSelect: save(exportNoteWord) },
@@ -154,8 +191,25 @@ export function noteMenu(session: Session, page: Page, pdf?: () => void): MenuEn
     '-',
     ...PAPER.map(([paper, label]): MenuEntry => ({ label, checked: page.paper === paper, onSelect: run(() => editPage(store, page.id, { paper })) })),
     !own && '-',
-    !own && { label: 'Move to trash', icon: 'trash', danger: true, onSelect: trash(session, page) },
+    !own && trashEntry(session, page),
   ];
+}
+
+/** Makes a folder where `anchor` is with it and the other pages inside, then asks for the folder's name. */
+export const groupAndName = ({ store }: Session, anchor: Page, list: readonly Page[]): void =>
+  run(async () => {
+    const id = await groupIntoFolder(store, anchor, list);
+    clearSelection();
+    const folder = store.get().pages.find((p) => p.id === id);
+    if (folder) editLook(folder);
+  })();
+
+/** On any page that can be in a folder: the selection when the page is in it, else the page alone. */
+function groupEntry(session: Session, page: Page): MenuEntry {
+  const { pages } = session.store.get();
+  if (page.projectId !== null || !folderHome(pages, page)) return false;
+  const list = chosenWith(pages, page);
+  return { label: `New folder with selected (${list.length})`, icon: 'folder', onSelect: () => groupAndName(session, page, list) };
 }
 
 const containerMenu = (session: Session, page: Page): MenuEntry[] => [
@@ -163,10 +217,13 @@ const containerMenu = (session: Session, page: Page): MenuEntry[] => [
   { label: 'New folder', icon: 'folder', onSelect: () => newFolder(page) },
   '-',
   look(page),
+  restyle(page),
   favorite(session, page),
   ...arrange(session, page),
+  groupEntry(session, page),
+  { label: 'Check formatting', icon: 'bulb', onSelect: () => reviewFormatting([page.id]) },
   '-',
-  { label: 'Move to trash', icon: 'trash', danger: true, onSelect: trash(session, page) },
+  trashEntry(session, page),
 ];
 
 export const menuFor = (session: Session, page: Page): MenuEntry[] => (isContainer(page) ? containerMenu(session, page) : noteMenu(session, page));

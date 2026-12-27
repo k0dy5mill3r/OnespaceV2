@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { openData } from '.';
 import type { Platform } from '../platform';
 import { createWebPlatform } from '../platform/web';
-import { hiddenIn, isToggle, readBlocks, readPart } from './notes/content';
+import { hiddenIn, isToggle, LINK_PENDING, linkTitle, readBlocks, readPart } from './notes/content';
 import { openNote, shiftsFor, type NoteEditor } from './notes/editor';
+import { pickedFiles, picturesAsHtml, picturesFromHtml, toggled } from './notes/pictureClipboard';
 import { createPage } from './pages';
 import { createStore, type Store } from './store';
 
@@ -135,6 +136,35 @@ describe('typing in a note', () => {
     expect(note.paste(at(0).id, 0, 0, 'one line', '<p>one line</p>')).toBe(false);
   });
 
+  it("pastes an address as a link with the title the browser copied, or one that's looked up", () => {
+    const url = 'https://www.amazon.com/Anker-Charger/dp/B0C1';
+    expect(note.paste(at(0).id, 0, 0, url, `<a href="${url}">Anker Charger : Electronics</a>`)).toBe(true);
+    expect(at(0)).toMatchObject({ type: 'LINK', text: url });
+    expect(linkTitle(at(0))).toBe('Anker Charger : Electronics');
+    // A title found later changes nothing of a link that has one.
+    note.nameLink(at(0).id, 'Other');
+    expect(linkTitle(at(0))).toBe('Anker Charger : Electronics');
+
+    expect(note.paste(at(1).id, 0, 0, 'https://example.com/kitchen-remodel', '')).toBe(true);
+    expect(at(1).childPageId).toBe(LINK_PENDING);
+    expect(linkTitle(at(1))).toBeNull();
+    note.nameLink(at(1).id, '  Kitchen remodel | Blog ');
+    expect(linkTitle(at(1))).toBe('Kitchen remodel | Blog');
+    // The title isn't a step of its own: undo takes back the paste.
+    note.undo();
+    expect(at(1)).toMatchObject({ type: 'PARAGRAPH', text: '' });
+    // Shown as text, it's a plain line again.
+    note.change(at(0).id, { type: 'PARAGRAPH' });
+    expect(at(0).childPageId).toBeNull();
+  });
+
+  it('keeps a pasted title for the Kotlin app to carry', async () => {
+    note.paste(at(0).id, 0, 0, 'https://example.com', '<a href="https://example.com">Example</a>');
+    await note.flush();
+    const [saved] = await readBlocks(store.db, pageId);
+    expect(saved).toMatchObject({ type: 'LINK', text: 'https://example.com', childPageId: 'title:Example' });
+  });
+
   it('clears every line in one undo step', () => {
     expect(note.paste(at(0).id, 0, 0, '# Title\n- x\n- y', '')).toBe(true);
     note.clear();
@@ -151,6 +181,37 @@ describe('typing in a note', () => {
     expect(shape()).toEqual(['PARAGRAPH:0:a', 'PARAGRAPH:0:b', 'PARAGRAPH:0:c', 'PARAGRAPH:0:d']);
     note.removeLines(new Set(note.get().blocks.map((b) => b.id)));
     expect(shape()).toEqual(['PARAGRAPH:0:']);
+  });
+
+  it('picks pictures with Ctrl+click, copies them in note order and pastes them back', () => {
+    for (const f of ['a.jpg', 'b.jpg', 'c.jpg']) note.insert(note.get().blocks.at(-1)!.id, 'IMAGE', f);
+    const pics = note.get().blocks.filter((b) => b.type === 'IMAGE');
+    let ids: string[] = [];
+    ids = toggled(ids, pics[2]!.id);
+    ids = toggled(ids, pics[0]!.id);
+    ids = toggled(ids, pics[1]!.id);
+    ids = toggled(ids, pics[1]!.id);
+    expect(ids).toEqual([pics[2]!.id, pics[0]!.id]);
+    const files = pickedFiles(note.get().blocks, [...ids, ids[0]!]);
+    expect(files).toEqual(['a.jpg', 'c.jpg']);
+    const html = picturesAsHtml(['a b.jpg', 'c"<d>.jpg', ...files]);
+    expect(picturesFromHtml(html)).toEqual(['a b.jpg', 'c"<d>.jpg', 'a.jpg', 'c.jpg']);
+    expect(picturesFromHtml('<img src="x.png">')).toBeNull();
+    expect(picturesFromHtml(picturesAsHtml(['../x.jpg']))).toBeNull();
+    const last = note.get().blocks.at(-1)!.id;
+    for (const f of picturesFromHtml(html)!.slice(2)) note.insert(note.get().blocks.at(-1)!.id, 'IMAGE', f);
+    expect(note.get().blocks.filter((b) => b.type === 'IMAGE').map((b) => b.text)).toEqual(['a.jpg', 'b.jpg', 'c.jpg', 'a.jpg', 'c.jpg']);
+    expect(note.get().blocks.some((b) => b.id === last)).toBe(true);
+  });
+
+  it('deletes every picked picture in one undo step', () => {
+    for (const f of ['a.jpg', 'b.jpg', 'c.jpg']) note.insert(note.get().blocks.at(-1)!.id, 'IMAGE', f);
+    const before = shape();
+    const pics = note.get().blocks.filter((b) => b.type === 'IMAGE');
+    note.removeLines(new Set([pics[0]!.id, pics[2]!.id]));
+    expect(note.get().blocks.filter((b) => b.type === 'IMAGE').map((b) => b.text)).toEqual(['b.jpg']);
+    note.undo();
+    expect(shape()).toEqual(before);
   });
 
   it('uses the formatted copy when the plain one comes as one line (Gemini)', () => {

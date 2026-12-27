@@ -54,9 +54,13 @@ export interface FileAdapter {
   importFiles(toDir: StoragePath, options: PickOptions): Promise<string[]>;
   /**
    * Lets the person pick a folder and copies its files with those extensions into `toDir`, skipping hidden
-   * ones. Returns their paths there, or null if cancelled. Null itself where apps can't read a folder (phones).
+   * ones. Returns their paths there, or null if cancelled. Null itself where apps can't read a folder.
    */
   readonly importFolder: ((toDir: StoragePath, options: PickOptions) => Promise<{ name: string; files: string[] } | null>) | null;
+  /** A file piece by piece, so large ones (backups) never sit in memory whole. */
+  readChunks(path: StoragePath): AsyncIterable<Uint8Array>;
+  /** Creates parent folders and overwrites, piece by piece. */
+  writeChunks(path: StoragePath, chunks: AsyncIterable<Uint8Array>): Promise<void>;
   /** Save dialog on desktop, share sheet on phones, download on the web. False if cancelled. */
   exportFile(from: StoragePath, suggestedName: string): Promise<boolean>;
 }
@@ -145,8 +149,8 @@ export interface FolderEntry {
 
 /** Paths inside a folder follow the rules of StoragePath. Everything fails when the folder can't be reached. */
 export interface FolderAdapter {
-  /** Null if cancelled. */
-  pick(title: string): Promise<FolderRef | null>;
+  /** Null if cancelled. `held`: the app could already use it (it's another feature's folder), so `release` would take that away too. */
+  pick(title: string): Promise<(FolderRef & { held?: boolean }) | null>;
   /** Files directly inside `dir` ("" for the folder itself); empty when there's no such folder. */
   list(folder: string, dir: string): Promise<FolderEntry[]>;
   copyIn(folder: string, path: string, to: StoragePath): Promise<void>;
@@ -154,6 +158,8 @@ export interface FolderAdapter {
   copyOut(from: StoragePath, folder: string, path: string): Promise<void>;
   /** Takes folders that end up empty with it. Does nothing when the file is already gone. */
   remove(folder: string, path: string): Promise<void>;
+  /** Gives up the lasting access `pick` took, where the system keeps one (phones). The folder can't be used after. */
+  release(folder: string): Promise<void>;
 }
 
 export interface PeerRequest {
@@ -256,6 +262,22 @@ export interface HandwritingAdapter {
   read(strokes: number[][], area: { width: number; height: number }, before: string): Promise<string>;
 }
 
+/** Small secrets (refresh tokens, pairing codes, the lock's PIN verifier) in the system's protected store, never in a file. */
+export interface SecretStore {
+  /** Null when there is none, or it can no longer be read. */
+  get(name: string): Promise<string | null>;
+  /** Null removes it. */
+  set(name: string, value: string | null): Promise<void>;
+}
+
+/** Face, fingerprint or Windows Hello. */
+export interface BiometricAdapter {
+  /** False when the device has none set up. */
+  available(): Promise<boolean>;
+  /** False when the person cancels or picks the PIN instead. */
+  verify(reason: string): Promise<boolean>;
+}
+
 export interface Platform {
   readonly kind: 'tauri' | 'capacitor' | 'web';
   readonly os: 'windows' | 'macos' | 'android' | 'ios' | 'browser';
@@ -277,6 +299,17 @@ export interface Platform {
   readonly calendars: CalendarAdapter | null;
   /** Null where the system has no handwriting recognition Onespace can use (everything but Android). */
   readonly handwriting: HandwritingAdapter | null;
+  /** Null where the system has no protected store Onespace can use (iOS, browsers); secrets then stay in device/config.json. */
+  readonly secrets: SecretStore | null;
+  /** Null where Onespace can't ask for it (macOS, iOS, browsers): the lock then takes the PIN only. */
+  readonly biometric: BiometricAdapter | null;
+  /** Keeps the window out of screenshots, recordings and the app switcher's thumbnail. Null where the system has no way to (iOS, browsers). */
+  readonly protectScreen: ((on: boolean) => Promise<void>) | null;
   /** Opens a web address in the person's browser. */
   openUrl(url: string): Promise<void>;
+  /**
+   * The start of a web page's HTML (its head, at most 512 KB), to read its title. Null when it can't be had: offline, not
+   * HTML, a local address, or, in browsers, a site that doesn't allow it (CORS). Desktop and phones ask outside the web view.
+   */
+  webPage(url: string): Promise<string | null>;
 }

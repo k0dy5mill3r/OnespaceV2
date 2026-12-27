@@ -144,9 +144,11 @@ export function startMirror(store: Store, platform: Platform, device: Device, { 
     seen = pages;
   });
   soon(wait);
-  // Phones may end the app soon after it's put away.
+  // Phones may end the app soon after it's put away; on computers another app opening the files is the moment it matters.
   const leaving = () => document.visibilityState === 'hidden' && soon(0);
+  const blurred = () => soon(0);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', leaving);
+  if (typeof window !== 'undefined') window.addEventListener('blur', blurred);
 
   return {
     get: () => status,
@@ -165,6 +167,7 @@ export function startMirror(store: Store, platform: Platform, device: Device, { 
       clearTimeout(timer);
       unsubscribe();
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', leaving);
+      if (typeof window !== 'undefined') window.removeEventListener('blur', blurred);
       return writing;
     },
   };

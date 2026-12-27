@@ -9,6 +9,11 @@ import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+import android.view.WindowManager;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -29,7 +34,7 @@ import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Passes calls from src/platform/capacitor.ts on to Folders, Cloud, Calendars and Handwriting. */
+/** Passes calls from src/platform/capacitor.ts on to Folders, Cloud, Calendars, Handwriting and Security. */
 @CapacitorPlugin(
     name = "OnespaceDevice",
     permissions = @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR })
@@ -89,6 +94,11 @@ public class OnespaceDevicePlugin extends Plugin {
     @PluginMethod
     public void listFolder(PluginCall call) {
         run(call, () -> folders().list(call.getString("folder"), call.getString("dir")));
+    }
+
+    @PluginMethod
+    public void releaseFolder(PluginCall call) {
+        run(call, () -> folders().release(call.getString("folder")));
     }
 
     @PluginMethod
@@ -280,5 +290,70 @@ public class OnespaceDevicePlugin extends Plugin {
     public void readHandwriting(PluginCall call) {
         JSArray strokes = call.getArray("strokes");
         run(call, () -> new JSObject().put("text", Handwriting.read(strokes, call.getFloat("width"), call.getFloat("height"), call.getString("before", ""))));
+    }
+
+    // ---------- Security
+
+    @PluginMethod
+    public void getSecret(PluginCall call) {
+        run(call, () -> new JSObject().put("value", Security.get(getContext(), call.getString("name"))));
+    }
+
+    @PluginMethod
+    public void setSecret(PluginCall call) {
+        String value = call.getData().isNull("value") ? null : call.getString("value");
+        run(call, () -> {
+            Security.set(getContext(), call.getString("name"), value);
+            return null;
+        });
+    }
+
+    private static final int UNLOCKERS = BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK;
+
+    @PluginMethod
+    public void biometricAvailable(PluginCall call) {
+        boolean ready = BiometricManager.from(getContext()).canAuthenticate(UNLOCKERS) == BiometricManager.BIOMETRIC_SUCCESS;
+        call.resolve(new JSObject().put("available", ready));
+    }
+
+    /** Resolves `verified` false when the person cancels or chooses the PIN instead. */
+    @PluginMethod
+    public void verifyBiometric(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            BiometricPrompt prompt = new BiometricPrompt(
+                (FragmentActivity) getActivity(),
+                ContextCompat.getMainExecutor(getContext()),
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                        call.resolve(new JSObject().put("verified", true));
+                    }
+
+                    @Override
+                    public void onAuthenticationError(int code, CharSequence message) {
+                        call.resolve(new JSObject().put("verified", false));
+                    }
+                }
+            );
+            prompt.authenticate(
+                new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle("Unlock Onespace")
+                    .setSubtitle(call.getString("reason", ""))
+                    .setNegativeButtonText("Use PIN")
+                    .setAllowedAuthenticators(UNLOCKERS)
+                    .build()
+            );
+        });
+    }
+
+    /** Keeps the window out of screenshots, screen recordings and the recent apps' thumbnails. */
+    @PluginMethod
+    public void setSecure(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            call.resolve();
+        });
     }
 }

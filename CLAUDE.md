@@ -3,23 +3,23 @@
 Notes + handwriting, calendar, reminders, home projects, upkeep logs, countdowns. Owner/tester: kody (Samsung S24 Ultra, S Pen).
 One React app for Windows 11 and macOS (Tauri v2), Android and iOS (Capacitor 8). It will replace the shipping Kotlin app, whose
 source is in `legacy/android-native/`. **Status: every section works, plus sync, automatic backups, import, export, search, tray and the four layouts.
-Not ported: OneNote sign-in (files instead), weather at the current location, widgets, tiles, sharing into the app. iOS and macOS are never compiled here.**
+Not ported: weather at the current location, widgets, tiles, sharing into the app. iOS and macOS are never compiled here.**
 
 ## Layout
 - `src/main.tsx` picks the adapter, then renders `src/app/` (UI: React 19, TypeScript, Vite 8, Tailwind 4; colors in `src/styles.css`)
-- `src/app/App.tsx` opens the data, alerts and tray, then shows `Shell.tsx` (sidebar, rail, tabs). One folder per section; `today/` opens first, `notes/` holds the editor and ink, `backup/` sync and backups (shown in Settings)
+- `src/app/App.tsx` opens the data, alerts and tray, then shows `Shell.tsx` (sidebar, rail, tabs) inside `lock/AppLock.tsx`, which mounts none of it while locked. One folder per section; `today/` opens first, `notes/` holds the editor and ink, `backup/` sync and backups (shown in Settings)
 - `src/app/` helpers: `router.ts` (hash routes, sections), `layout.ts` (widths, saved panel choices, the dragged list width), `session.ts` (`useSession`, `flushAll`),
   `commands.ts` (shortcuts, context-aware New), `Palette.tsx`, `Inspector.tsx` (side panel), `ui/` (parts, dialogs, menus, icons)
 - `src/data/` — shared by every system: `index.ts` (`openData`, at start and after a restore), `schema.ts` (version 12, from Room's `12.json`; `ONESPACE_SQL`: our own tables),
   `upgrade.ts` (versions 2–11 → 12), `settings.ts` (the Kotlin app's DataStore file), `backup.ts`, `restore.ts`
 - `src/data/store.ts` keeps every table but note contents in memory; `startup.ts` loads it with the Kotlin start-up fixes. One file of rules per feature,
-  `notes/editor.ts` (typing, undo, saving), `import/` (OneNote, Markdown, HTML, Evernote, Keep, zips), `export/` (Markdown, Word, PDF; `mirror.ts` keeps a Markdown folder)
+  `notes/editor.ts` (typing, undo, saving), `import/` (OneNote files, and after signing in `onenoteAccount.ts` + `onenotePage.ts`, sign-in `onenote` in `auth.ts`, token in `device/config.json`; Markdown, HTML, Evernote, Keep, zips), `export/` (Markdown, Word, PDF, `exportNotesToFolder`; `mirror.ts` keeps a Markdown folder, also written on hide and blur). All of it is in one sheet, 1.39.2's Import & export (`app/notes/NotesTransfer.tsx`, from Settings, the Notes bar and the palette). A one-off folder pick gives its access back (`folders.release`) unless `held`: it's another feature's folder
 - `src/data/sync/` — `track.ts` (triggers that note every change), `merge.ts` (pure rules), `engine.ts` (applies a merge), `snapshots.ts` (safety copies),
   `folder.ts`, `cloud.ts` and `peer.ts` (the three transports), `service.ts` (when, status). For the cloud: `clients.ts` (client IDs), `auth.ts` (sign-in), `stores.ts` (Google Drive, OneDrive). `device.ts` holds choices that belong to one device; `autobackup.ts` the scheduled backups;
   `googleCalendar.ts` reads Google Calendar on computers (read only, its own sign-in `calendar` in `auth.ts`, token in `device/config.json`)
 - `src/platform/` — the only code that knows the OS: `types.ts` (contract), `index.ts` (`loadPlatform`), `tauri.ts`, `capacitor.ts`,
   `web.ts` (in memory, for development and tests; not shipped), `shared.ts`, `zip.ts` (web + Capacitor)
-- `src-tauri/` — Rust: `db.rs` (SQLite), `archive.rs` (zip), `cloud.rs` (HTTPS, the way back from sign-in), `storage.rs` (path safety), `capabilities/` (what the window may do)
+- `src-tauri/` — Rust: `db.rs` (SQLite), `archive.rs` (zip), `cloud.rs` (HTTPS, the way back from sign-in, `web_page` for link titles), `security.rs` (Credential Manager/Keychain, Windows Hello), `storage.rs` (path safety), `capabilities/` (what the window may do)
 - `native/onespace-device/` — our Capacitor plugin (Java, Swift): folders, cloud sign-in and HTTPS, calendars, handwriting to text
 - `android/`, `ios/` — Capacitor projects. Committed; edit only for native settings. `cap sync` overwrites the web files inside them
 - `assets/icon.svg` — icon source (`npx tauri icon assets/icon.svg`)
@@ -32,7 +32,7 @@ Not ported: OneNote sign-in (files instead), weather at the current location, wi
 - Adapters stay thin: no SQL about notes, no backup rules, no UI.
 - Storage paths are relative, use `/`, and can't leave the app's folder (`safePath` in TS, `Storage::resolve` in Rust: keep both the same).
 - `db.write([...])` is one transaction. Never send BEGIN/COMMIT yourself.
-- Pictures and zips move by path, not through JavaScript memory: backups exceed 100 MB.
+- Pictures and zips move by path, not through JavaScript memory: backups exceed 100 MB. Password backups (`backupCrypto.ts`, `.zip.enc`) stream through `readChunks`/`writeChunks`.
 - Desktop notifications fire only while the app runs, so `data/alerts.ts` schedules them again at every start.
 - `db.replace` keeps the old database beside it as `onespace.db.previous` until the new one is checked. `db.open` puts it back if the app stopped in between: never open a new, empty one instead.
 - Only one desktop copy may run: the single-instance plugin shows the first one, and `running.lock` (`lib.rs`) is the backstop. A second would undo a restore in progress.
@@ -61,9 +61,16 @@ Not ported: OneNote sign-in (files instead), weather at the current location, wi
 - Backups from the Kotlin app must always restore. In the manifest and zip, only add optional fields or entries; never rename, move or change meaning.
 - Never `SELECT *` from `pages`: `ink` and `items` can be megabytes. Read them with `substr`.
 - While `restore/journal.json` exists a restore is unfinished, and `openData` puts the old data back. Keep removing the journal the last step that matters.
-- Notes can hold notes (sub-pages), and toggles are bullets with a mark in `childPageId` (`content.ts`). Never add a `BlockType`: the Kotlin app would crash on it.
+- Notes can hold notes (sub-pages), and toggles are bullets with a mark in `childPageId` (`content.ts`). Never add a `BlockType`: the Kotlin app would crash on it. A LINK's title is `title:<name>` in its `childPageId` (`title:` alone: being looked up; none: older); it shows as a blue underlined link (`LinkText`). A pasted copy's `<a>` gives it, else `platform.webPage` + `pageTitle` (`links.ts`). A page's `coverColor` is 0–7 (Kotlin's accents), 8–11 (indigo, coral, amber, cyan) or `CUSTOM_COLOR` + RGB; Kotlin reads any modulo 8. Use `colorOf`/`pageAccent`, never `coverColor % 8` for display.
   Changes to a note's PAGE links from outside its editor go through `relink` (`pages.ts`), so an open note reads them.
-- Importers only create pages. Match the Kotlin parsers' output; port their tests along with them.
+- Notes lists: Ctrl/Cmd+click picks rows (the first also picks the open note, `picking`), Esc or a plain click on a note lets go (`notes/organize.ts`). A drag of a picked row moves them all; Delete/Backspace, the bar's trash button or "Delete selected (n)" trash them all in one write (`trashPicked`). New notebooks and folders (`addContainer`) and trashing (`trashAndStay`) never navigate, except to the main list when the open note is trashed. Rows drag (`notes/dragRows.tsx`, HTML drag and drop: mouse only):
+  edges place beside, the middle goes into a notebook, folder or note that already holds pages (`dropsInside`), or onto any other note makes a folder of them (`groupIntoFolder`). `placePages` writes `sortOrder` and links in one write; reordering doesn't touch `updatedAt`.
+  The sort (Custom, created, modified, title) is per device in localStorage; dragging up or down in another sort makes what's shown the custom order.
+  Tauri's window has `dragDropEnabled: false`: on Windows its file drop swallows the page's drag events.
+- Pictures in a note: Ctrl/Cmd+click (or "Select picture" in the menu, for touch) picks several; Esc, a plain click or a menu clears. Ctrl+C / "Copy images (n)" puts `text/html` marked `data-onespace-pictures` (file names in order) + PNG of the first on the clipboard, and remembers them (`data/notes/pictureClipboard.ts`) for where the clipboard can't be read; Ctrl+V and the right-click "Paste" (also on empty page) read it back, else system images/text. Delete/Backspace or "Delete selected images (n)" = one `removeLines` write, one undo.
+- Formatting suggestions (`notes/formatFixes.ts`, drawer `notes/FormatReview.tsx`): after an import, and "Check formatting" in note and notebook menus. Typed bullets, numbers,
+  checkboxes, `#`, `>` and dashes become real blocks; indents, stray spaces, wrapped lines and blank runs get fixed. Notes with ink or items keep their line count. One write, with undo.
+- Importers only create pages, from HTML that went through `sanitizeHtml` (`import/sanitize.ts`: no scripts, frames, handlers or tracking pixels). Match the Kotlin parsers' output; port their tests along with them.
 - App ids are `app.onespace.next` (mobile) and `app.onespace.desktop`. Don't switch to `app.onespace` without kody's decision: it would install over the Kotlin app, and its data needs a migration first.
 
 ## Today and Upkeep
@@ -95,13 +102,13 @@ Not ported: OneNote sign-in (files instead), weather at the current location, wi
 - Merges wait while a dialog or drawer is open (`canApply`).
 - The cloud has one `onespace-sync.zip` that all devices merge and rewrite; ink and photos lie beside it. Google Drive can't refuse a write that comes second, so a device
   whose changes are missing from a bundle it didn't write puts them back. Never write a bundle without having merged the current one, and keep `contents` the same on every device, or they rewrite it forever.
-- Refresh tokens are in `device/config.json`, like the pairing codes: in no backup, never in the interface or in errors.
+- Refresh tokens, pairing codes and the lock PIN verifier live in `platform.secrets` (Credential Manager, Keychain, Android Keystore) as `device-secrets`; `device/config.json` has "" for them, older files move them there at start. Where `secrets` is null (iOS) they stay in that file. Never in a backup, the interface or errors. App lock (Settings → Security & Privacy, `lock/`): PBKDF2 PIN (`pin.ts`), biometrics via `platform.biometric`, timing in `autoLock.ts`. "Hide screen" covers the window on blur/hide and sets `protectScreen` (FLAG_SECURE, content protection). Android has `allowBackup="false"`; SQLite runs with `secure_delete` and `temp_store = MEMORY` on every system.
 - Safety copies: the newest 5 and the last of each of 7 days. A photo a merge takes out stays in `snapshots/photos` while any copy shows it.
 
 ## Cloud sync setup
 Paste the IDs into `src/data/sync/clients.ts`, then build again. They're public, not secrets. Without one, Settings says so and offers no Connect button.
 - **OneDrive**: entra.microsoft.com → App registrations → New, named Onespace, "any organizational directory and personal Microsoft accounts". Authentication → Mobile and desktop
-  applications: add `http://localhost` and `onespace://auth` (Entra refuses schemes with dots; also in `auth.ts`, `AndroidManifest.xml` and `Info.plist`); allow public client flows. API permissions: Microsoft Graph, delegated, `Files.ReadWrite.AppFolder`. Application (client) ID → `onedrive`.
+  applications: add `http://localhost` and `onespace://auth` (Entra refuses schemes with dots; also in `auth.ts`, `AndroidManifest.xml` and `Info.plist`); allow public client flows. API permissions: Microsoft Graph, delegated, `Files.ReadWrite.AppFolder` and `Notes.Read` (OneNote import). Application (client) ID → `onedrive`.
 - **Google**: console.cloud.google.com, **one project for all systems** (`drive.file` only shows an app its own files). Enable the Google Drive API and the Google Calendar API. Google Auth Platform: audience External,
   scopes `drive.file` and `calendar.readonly` (sensitive: unverified, sign-in warns until Google reviews it), then **publish** it: while it's "Testing", sign-ins end after 7 days. Then make one client for each:
   - Desktop app: ID and secret → `google.desktop`. Google asks for that secret even with PKCE.
@@ -133,8 +140,8 @@ Paste the IDs into `src/data/sync/clients.ts`, then build again. They're public,
 
 ## UI design language (kody's, preserve)
 Shapes are the Kotlin app's (`Common.kt`), colors its roles in Material's blue, as it looks on kody's phone; the same on every system. Not generic AI look. Section headers: accent bar + title + count + action. Cards: 22px corners, low-contrast surface.
-Icon tiles: neutral rounded squares, no gradients. Color only in pills, progress, the weather card and pinned notes. Notes: a Notion-style tree, notebooks as one-line rows (48px) with a color bar and an unfold arrow, notes and sub-pages under them; it stays beside an open note. Plain ink text.
-Countdown cards all the same small size. Notes list: favorites and "Jump back in" as cards that slide sideways. Page icons: just the emoji, or a symbol in the page's color, no tile.
+Icon tiles: neutral rounded squares, no gradients; page icons have no square at all. Color only in pills, progress, the weather card, pinned notes and page icons. Notes: a Notion-style tree, notebooks as one-line rows (48px) with a color bar and an unfold arrow, notes and sub-pages under them with 1px guide lines, one icon per row and a muted count on notebooks and folders; it stays beside an open note, under a breadcrumb (`Notebook › Folder › Note`). Plain ink text.
+Countdowns, upkeep items and projects are 68px cards, all alike (`NearCard` in `ui/parts.tsx`): tinted icon square, title over a line, a pill by nearness (`nearnessOf`, red when late) and a 3px bar (countdowns `nearBar`, upkeep the interval used, projects tasks done); one column on phones, 2–3 on computers. Notes list: favorites and "Jump back in" as cards that slide sideways. Page icons (`PageTile`): the emoji alone, no plate. None chosen → by name (`namedIcon`), else drawn soft-gradient ones (`glyphOf`, `Glyph` in `pickers.tsx`): a journal in the notebook's color, a folder (honey gold while its color is unset or honey amber), a sheet with sky-blue lines, with a pen once it has ink; "" → the folder (a note's sheet) in its color; a notebook's 📓 and any 📁 draw too. `defaultIcon` is the emoji for text (exports). New notebooks start Indigo (`NOTEBOOK_COLOR`), new folders Honey amber (`FOLDER_COLOR`), both with no icon. Clicking one, or "Change icon & color" in its menu, opens `notes/IconColor.tsx` (`data/pageIcons.ts`).
 A note is a Notion-style document: a big icon and title on top, no plate, `/` opens the insert grid, with toggles, callouts and sub-pages. A toggle can't close over handwriting beside its lines.
 No inline bold/italic: block styles and colors only. Check all four widths, light and dark:
 under 768 bottom tabs, to 1100 icon rail, to 1440 sidebar + two panes, above that the side panel too.

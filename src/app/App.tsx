@@ -21,6 +21,7 @@ import { usePlatform } from './PlatformContext';
 import { go } from './router';
 import { flushAll, SessionContext, type Session } from './session';
 import { Shell } from './Shell';
+import { AppLock } from './lock/AppLock';
 import { closeAll, hasOverlay, OverlayHost, report, run } from './ui/host';
 
 interface Opened {
@@ -40,7 +41,7 @@ async function open(platform: Platform): Promise<Opened> {
   await Promise.all([current?.sync.stop(), current?.markdown.stop()]);
   const { settings } = await openData(platform);
   const store = await startStore(platform);
-  const device = await loadDevice(platform.files);
+  const device = await loadDevice(platform.files, platform.secrets);
   const sync = await startSync(store, platform, device, { flush: flushAll, canApply: () => !hasOverlay(), onProblem: report });
   const backups = startBackups(platform, device, { version, deviceName: () => deviceName(platform, device), flush: flushAll, exclusively: sync.exclusively, onProblem: report });
   const markdown = startMirror(store, platform, device, { draw: drawing, flush: flushAll });
@@ -171,8 +172,10 @@ function Running({ platform, opened: { settings, store, device, sync: syncing, b
 
   return (
     <SessionContext value={session}>
-      <Shell />
-      <OverlayHost />
+      <AppLock>
+        <Shell />
+        <OverlayHost />
+      </AppLock>
     </SessionContext>
   );
 }

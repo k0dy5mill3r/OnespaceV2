@@ -82,3 +82,14 @@ export function leadText(minutes: number): string {
   if (minutes === 24 * 60) return 'is tomorrow';
   return `is in ${Math.floor(minutes / (24 * 60))} days`;
 }
+
+/** How near a countdown's day is, for its tile's pill: under a week, two weeks, a month, or further. */
+export type Nearness = 'week' | 'fortnight' | 'month' | 'later';
+export const nearnessOf = (days: number): Nearness => (days < 7 ? 'week' : days <= 14 ? 'fortnight' : days <= 30 ? 'month' : 'later');
+
+/** How full a tile's bar is, 0 to 1: the last 30 days fill it, or the last 90 for days further away. Passed days stay full. */
+export function nearBar(days: number): number {
+  if (days <= 0) return 1;
+  const scale = days <= 30 ? 30 : 90;
+  return Math.max(0, 1 - days / scale);
+}

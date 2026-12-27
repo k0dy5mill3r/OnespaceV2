@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { formatDate, startOfDay } from '../../data/dates';
+import { nearnessOf } from '../../data/countdowns';
+import { daysBetween, formatDate, formatWeekdayShort, startOfDay } from '../../data/dates';
 import { EXPENSE_CATEGORIES, newId, PHOTO_KINDS, PROJECT_STATUSES, type Project, type ProjectExpense, type ProjectPhoto } from '../../data/model';
 import { pageTree, titleOf } from '../../data/pages';
 import {
@@ -8,7 +9,7 @@ import {
 } from '../../data/projects';
 import { formatMoney, moneyInput, parseMoney } from '../../data/region';
 import { insert, remove, upsert } from '../../data/store';
-import { IconButtonTile, IconTile } from '../iconPicker';
+import { IconButtonTile, IconFace } from '../iconPicker';
 import { pickNote } from '../notes/pickers';
 import { pickPictures, Picture, viewPicture } from '../pictures';
 import { newReminder, QuickAdd, ReminderRow } from '../reminders/reminderParts';
@@ -17,7 +18,7 @@ import { useData, useNow, useSession, type Session } from '../session';
 import { confirm, contextMenu, menuButton, report, run, show, toast, type MenuEntry } from '../ui/host';
 import { Icon } from '../ui/Icon';
 import { Button, Drawer, IconButton } from '../ui/overlays';
-import { accent, Bar, Body, ColorInput, DateInput, Empty, Field, Form, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile } from '../ui/parts';
+import { accent, Bar, Body, ColorInput, DateInput, Empty, Field, Form, NearCard, nearGrid, Pair, Panes, Pill, Ring, rowClass, Section, Select, TextArea, TextButton, TextInput, Tile } from '../ui/parts';
 
 // ---------- Forms
 
@@ -142,9 +143,13 @@ export function projectMenu({ store, platform }: Session, p: Project): MenuEntry
   ];
 }
 
-const ProjectIcon = ({ project: p, size = 40 }: { project: Project; size?: number }) => (
-  <IconTile icon={p} dir={PROJECT_PHOTOS} size={size} />
-);
+/** A card's pill, as short as a countdown's: "Today", "Tomorrow", "7 days", "3 days late", "Finished". */
+function nearPill(p: Project, days: number | null): string | null {
+  if (p.status === 'DONE') return 'Finished';
+  if (days === null) return null;
+  if (days < 0) return days === -1 ? '1 day late' : `${-days} days late`;
+  return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days.toLocaleString()} days`;
+}
 
 // ---------- The view
 
@@ -174,18 +179,19 @@ export function ProjectsView({ id }: { id: string | null }) {
               if (projects.length === 0) return null;
               return (
                 <Section key={title} title={title} count={projects.length} color={accent(PROJECT_STATUS_COLORS[statuses[0]!])}>
-                  <nav aria-label={title} className="-mx-2">
+                  <nav aria-label={title} className={nearGrid}>
                     {projects.map((p) => {
                       const { tasks, done } = projectTotals(data, p.id);
+                      // The pill tells how near its target is; the bar how many of its tasks are done.
+                      const days = p.targetDate === null ? null : daysBetween(now, p.targetDate);
+                      const tone = p.status === 'DONE' || days === null ? 'later' : isLate(p, now) ? 'late' : nearnessOf(days);
+                      const line = [p.targetDate === null ? '' : `${formatDate(p.targetDate)} · ${formatWeekdayShort(p.targetDate)}`, tasks > 0 ? `${done} of ${tasks} tasks` : p.area || PROJECT_STATUS_LABELS[p.status]];
                       return (
-                        <a key={p.id} href={hrefFor('projects', p.id)} aria-current={p === open ? 'page' : undefined} className={rowClass(p === open)} onContextMenu={contextMenu(() => projectMenu(session, p))}>
-                          <ProjectIcon project={p} />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate font-medium">{projectTitle(p)}</span>
-                            <span className={`block truncate text-sm ${isLate(p, now) ? 'text-error' : 'text-on-surface-variant'}`}>{timelineLabel(p, now) ?? (p.area || PROJECT_STATUS_LABELS[p.status])}</span>
-                          </span>
-                          {tasks > 0 && <Ring size={32} width={3.5} value={done / tasks} color={accent(p.colorIndex)}><span className="text-[10px]">{tasks - done || ''}</span></Ring>}
-                        </a>
+                        <NearCard
+                          key={p.id} href={hrefFor('projects', p.id)} selected={p === open} onContextMenu={contextMenu(() => projectMenu(session, p))}
+                          icon={<IconFace icon={p} dir={PROJECT_PHOTOS} />} tint={accent(p.colorIndex)} title={projectTitle(p)}
+                          line={line.filter(Boolean).join(' · ')} pill={nearPill(p, days)} tone={tone} bar={tasks > 0 ? done / tasks : null}
+                        />
                       );
                     })}
                   </nav>

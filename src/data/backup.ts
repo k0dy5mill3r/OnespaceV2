@@ -1,4 +1,5 @@
 import type { ArchiveSource, DatabaseAdapter, FileAdapter, Platform } from '../platform';
+import { encryptBackup, ENCRYPTED_EXTENSION } from './backupCrypto';
 import { SCHEMA_VERSION } from './schema';
 
 /** manifest.json at the top of every backup. The Kotlin app reads it too: only add optional fields. */
@@ -43,12 +44,21 @@ export async function countData(platform: Platform): Promise<DataCounts> {
   return { ...(await countRows(platform.db)), photos: (await listPhotos(platform.files)).length };
 }
 
-/** Packs the database, settings and photos into one .zip and hands it to the person to save or share. Null if they cancelled. */
-export async function exportBackup(platform: Platform, appVersion: string, now = new Date()): Promise<BackupManifest | null> {
+/**
+ * Packs the database, settings and photos into one .zip and hands it to the person to save or share. Null if they cancelled.
+ * With a password it's encrypted (backupCrypto.ts) and named "….zip.enc".
+ */
+export async function exportBackup(platform: Platform, appVersion: string, now = new Date(), password: string | null = null): Promise<BackupManifest | null> {
   const { files } = platform;
   const archive = 'cache/export/backup.zip';
   try {
     const manifest = await exportArchive(platform, appVersion, archive, now);
+    if (password) {
+      const sealed = `${archive}.${ENCRYPTED_EXTENSION}`;
+      await encryptBackup(files, archive, sealed, password);
+      await files.remove(archive);
+      return (await files.exportFile(sealed, `${backupName(now)}.${ENCRYPTED_EXTENSION}`)) ? manifest : null;
+    }
     return (await files.exportFile(archive, backupName(now))) ? manifest : null;
   } finally {
     await files.remove('cache/export');

@@ -1,6 +1,7 @@
 import { normalizeUrl } from '../notes/links';
 import { decodeEntities, parseHtml } from './html';
 import { decodePath, mdBlock, type MdBlock } from './markdown';
+import { sanitizeHtml } from './sanitize';
 
 /** Pages saved from OneNote (File > Export) as .mht, .mhtml or .html. Other web pages saved that way work too, as one note. */
 
@@ -105,9 +106,9 @@ const flatTable = (table: string): string => {
   return `<div>${cells}</div>${(table.match(PLACED) ?? []).join('')}`;
 };
 
-function blocksOf(html: string, oneNote: boolean): MdBlock[] {
+function blocksOf(dirty: string, oneNote: boolean): MdBlock[] {
   const pictures: string[] = [];
-  const marked = html.replace(/<!--.*?-->/gs, '').replace(/<img\b[^>]*>/gi, (tag) => {
+  const marked = sanitizeHtml(dirty).replace(/<!--.*?-->/gs, '').replace(/<img\b[^>]*>/gi, (tag) => {
     const alt = attribute(tag, 'alt') ?? '';
     // Tags such as "To Do" are small pictures in front of the line.
     const size = Math.max(Number(attribute(tag, 'width') ?? 99), Number(attribute(tag, 'height') ?? 99));

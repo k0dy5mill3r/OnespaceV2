@@ -119,6 +119,86 @@ pub async fn cloud_request(
     })
 }
 
+// ---------- A page's title
+
+/// The same rule as `pageAddress` in src/platform/shared.ts: on the internet, not this device or the local network.
+fn page_address(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    let local = match host.parse::<Ipv4Addr>() {
+        Ok(ip) => {
+            let [a, b, ..] = ip.octets();
+            ip.is_unspecified()
+                || ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || (a == 100 && (64..=127).contains(&b))
+        }
+        // IPv6 addresses come in brackets.
+        Err(_) => {
+            host.is_empty()
+                || host.starts_with('[')
+                || host == "localhost"
+                || host.ends_with(".localhost")
+                || host.ends_with(".local")
+                || !host.contains('.')
+        }
+    };
+    matches!(url.scheme(), "http" | "https")
+        && !local
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+const PAGE_HEAD: usize = 512 << 10;
+
+async fn read_page(url: &str) -> Result<Option<String>> {
+    let url = Url::parse(url)?;
+    if !page_address(&url) {
+        return Ok(None);
+    }
+    let client = Client::builder()
+        // Shops send a page without its title to clients that don't look like a browser.
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 5 || !page_address(attempt.url()) {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(12))
+        .build()?;
+    let mut reply = client
+        .get(url)
+        .header(header::ACCEPT, "text/html")
+        .send()
+        .await?;
+    let html = reply
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_none_or(|v| v.contains("html"));
+    if !reply.status().is_success() || !html {
+        return Ok(None);
+    }
+    let mut head = Vec::new();
+    while let Some(chunk) = reply.chunk().await? {
+        head.extend_from_slice(&chunk);
+        if head.len() >= PAGE_HEAD || head.windows(7).any(|w| w.eq_ignore_ascii_case(b"</head>")) {
+            break;
+        }
+    }
+    head.truncate(PAGE_HEAD);
+    Ok(Some(String::from_utf8_lossy(&head).into_owned()))
+}
+
+/// The start of a web page, for its title; None when it can't be had.
+#[tauri::command]
+pub async fn web_page(url: String) -> Option<String> {
+    read_page(&url).await.ok().flatten()
+}
+
 // ---------- Signing in
 
 const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Onespace</title><body style='font:18px system-ui;text-align:center;margin-top:20vh'>You can close this page and go back to Onespace.";

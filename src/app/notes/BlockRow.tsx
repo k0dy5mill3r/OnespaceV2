@@ -1,13 +1,14 @@
 import { memo, useId, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import type { Block, Page } from '../../data/model';
-import { isToggle, NOTE_IMAGES, styleOf, type BlockStyle } from '../../data/notes/content';
+import { isToggle, LINK_PENDING, NOTE_IMAGES, styleOf, type BlockStyle } from '../../data/notes/content';
 import { isTextual, MAX_INDENT, type NoteEditor } from '../../data/notes/editor';
+import { picturesFromHtml } from '../../data/notes/pictureClipboard';
 import { titleOf } from '../../data/pages';
 import { Picture, viewPicture } from '../pictures';
 import { hrefFor } from '../router';
 import { contextMenu, menuButton, openMenu, type MenuEntry } from '../ui/host';
 import { Icon } from '../ui/Icon';
-import { BLOCK_OPTIONS, boxClass, Break, LinkCard, Marker, rowPadding, TEXT_OPTIONS, textClass } from './blockStyles';
+import { BLOCK_OPTIONS, boxClass, Break, LinkText, Marker, rowPadding, TEXT_OPTIONS, textClass } from './blockStyles';
 import { PageTile } from './pickers';
 
 export interface BlockActions {
@@ -22,6 +23,14 @@ export interface BlockActions {
   applyFocus: () => void;
   pastePictures: (afterId: string, files: File[]) => void;
   letFloat: (block: Block) => void;
+  /** Several pictures at once: the ones picked (ids), toggling, copy, paste and delete. */
+  picked: () => readonly string[];
+  togglePicture: (id: string) => void;
+  clearPictures: () => void;
+  copyPictures: (block: Block) => void;
+  deletePictures: () => void;
+  paste: (afterId: string | null) => void;
+  pasteFiles: (afterId: string, files: readonly string[]) => void;
 }
 
 /** The insert menu can open below the edge of the screen. */
@@ -40,7 +49,14 @@ export function blockMenu(editor: NoteEditor, b: Block, actions: BlockActions, c
   const { blocks } = editor.get();
   const index = blocks.findIndex((o) => o.id === b.id);
   const textual = isTextual(b);
+  const picked = actions.picked();
+  const mine = b.type === 'IMAGE' && picked.includes(b.id);
+  const count = mine ? picked.length : 1;
   return [
+    b.type === 'IMAGE' && { label: mine ? 'Deselect picture' : 'Select picture', icon: 'check', hint: 'Ctrl click', onSelect: () => actions.togglePicture(b.id) },
+    b.type === 'IMAGE' && { label: count > 1 ? `Copy images (${count})` : 'Copy picture', icon: 'copy', hint: 'Ctrl C', onSelect: () => actions.copyPictures(b) },
+    { label: 'Paste', icon: 'down', hint: 'Ctrl V', onSelect: () => actions.paste(b.id) },
+    '-',
     b.type === 'IMAGE' && { label: 'Open picture', icon: 'open', onSelect: () => viewPicture(`${NOTE_IMAGES}/${b.text}`) },
     b.type === 'IMAGE' && { label: 'Let it float', icon: 'move', onSelect: () => actions.letFloat(b) },
     b.type === 'LINK' && { label: 'Show as text', icon: 'text', onSelect: () => editor.change(b.id, { type: 'PARAGRAPH' }) },
@@ -54,7 +70,9 @@ export function blockMenu(editor: NoteEditor, b: Block, actions: BlockActions, c
     // The line stays, unseen, so a page that's restored is back in its place.
     child?.parentId === b.pageId
       ? { label: 'Move page to trash', icon: 'trash', danger: true, onSelect: () => actions.trashPage(child) }
-      : { label: 'Delete', icon: 'trash', danger: true, onSelect: () => editor.remove(b.id) },
+      : mine && picked.length > 1
+        ? { label: `Delete selected images (${picked.length})`, icon: 'trash', danger: true, hint: 'Delete', onSelect: actions.deletePictures }
+        : { label: b.type === 'IMAGE' ? 'Delete picture' : 'Delete', icon: 'trash', danger: true, onSelect: () => editor.remove(b.id) },
   ];
 }
 
@@ -70,6 +88,8 @@ interface Props {
   hidden?: boolean;
   /** One of the whole lines picked together, to delete or copy. */
   picked?: boolean;
+  /** A picture chosen with Ctrl/Cmd+click, to copy or delete with the others. */
+  pictureOn?: boolean;
   actions: BlockActions;
 }
 
@@ -81,7 +101,7 @@ export const PageLink = ({ page }: { page: Page }) => (
   </a>
 );
 
-export const BlockRow = memo(function BlockRow({ editor, block: b, number, child, alone, hidden = false, picked = false, actions }: Props) {
+export const BlockRow = memo(function BlockRow({ editor, block: b, number, child, alone, hidden = false, picked = false, pictureOn = false, actions }: Props) {
   if (b.type === 'PAGE' && !child) return <div data-block={b.id} hidden={hidden} />;
   const menu = () => blockMenu(editor, b, actions, child);
   return (
@@ -96,11 +116,19 @@ export const BlockRow = memo(function BlockRow({ editor, block: b, number, child
       {b.type === 'DIVIDER' ? (
         <Break />
       ) : b.type === 'IMAGE' ? (
-        <button type="button" aria-label="Picture" onClick={(e) => openMenu({ x: e.clientX, y: e.clientY }, menu())} className="block max-w-full overflow-hidden rounded-2xl">
+        <button
+          type="button" aria-label="Picture" aria-pressed={pictureOn}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey) return actions.togglePicture(b.id);
+            actions.clearPictures();
+            openMenu({ x: e.clientX, y: e.clientY }, menu());
+          }}
+          className={`block max-w-full overflow-hidden rounded-2xl ${pictureOn ? 'outline-3 outline-offset-2 outline-primary' : ''}`}
+        >
           <Picture path={`${NOTE_IMAGES}/${b.text}`} className="max-w-full" />
         </button>
       ) : b.type === 'LINK' ? (
-        <LinkCard url={b.text} />
+        <LinkText block={b} onTitle={b.childPageId === LINK_PENDING ? (title) => editor.nameLink(b.id, title) : undefined} />
       ) : child ? (
         <PageLink page={child} />
       ) : (
@@ -172,6 +200,11 @@ function BlockText({ editor, block: b, alone, actions }: Pick<Props, 'editor' | 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const { clipboardData: data, currentTarget: field } = event;
     const plain = data.getData('text/plain');
+    const own = picturesFromHtml(data.getData('text/html'));
+    if (own) {
+      event.preventDefault();
+      return actions.pasteFiles(b.id, own);
+    }
     const pictures = [...data.files].filter((f) => f.type.startsWith('image/'));
     // Copying from a document often brings a picture of the text too. The text wins.
     if (pictures.length > 0 && !plain.trim()) {
