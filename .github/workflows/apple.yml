@@ -1,0 +1,58 @@
+# Builds and tests the SwiftUI app in apple/. Only runs when it changes.
+name: Apple app
+on:
+  push:
+    paths: ['apple/**', '.github/workflows/apple.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    defaults:
+      run:
+        working-directory: apple
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Data tests
+        if: matrix.device == 'iPhone'
+        run: swift test --package-path OnespaceCore
+      - name: Build and test
+        run: |
+          xcodebuild -version
+          case ${{ matrix.device }} in iPhone) name='iPhone [0-9]+' ;; *) name='iPad Pro' ;; esac
+          id=$(xcrun simctl list devices available | grep -E "^ +$name" | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          set +e
+          xcodebuild test -project Onespace.xcodeproj -scheme Onespace -destination "id=$id" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > build.log 2>&1
+          status=$?
+          grep -E '(error|warning): |Test Case .*(passed|failed)|\*\* TEST' build.log | sort -u | tail -150
+          [ $status -eq 0 ] || grep -E 'error: ' build.log | sort -u | head -9 | sed "s|$PWD/||; s/^/::error::/"
+          exit $status
+      - name: Screenshots
+        run: |
+          mkdir -p shots
+          xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null
+          xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/Onespace.app
+          for open in today notes note draw calendar countdowns reminders projects upkeep; do
+            xcrun simctl launch --terminate-running-process "$SIMULATOR" app.onespace.swiftui -demo -open $open > /dev/null
+            sleep 7
+            xcrun simctl io "$SIMULATOR" screenshot shots/${{ matrix.device }}-$open.png > /dev/null 2>&1
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.device }}
+          path: |
+            apple/shots
+            apple/build.log
+          if-no-files-found: ignore

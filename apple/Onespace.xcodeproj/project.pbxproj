@@ -1,0 +1,338 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+		05E5ACE00000000000000001 /* OnespaceCore in Frameworks */ = {isa = PBXBuildFile; productRef = 05E5ACE00000000000000002 /* OnespaceCore */; };
+		05E5ACE00000000000000003 /* OnespaceCore in Frameworks */ = {isa = PBXBuildFile; productRef = 05E5ACE00000000000000004 /* OnespaceCore */; };
+
+		05E5ACE00000000000000005 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 05E5ACE00000000000000006 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 05E5ACE00000000000000007;
+			remoteInfo = Onespace;
+		};
+
+		05E5ACE00000000000000008 /* Onespace.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Onespace.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		05E5ACE00000000000000009 /* OnespaceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OnespaceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		05E5ACE0000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		05E5ACE0000000000000000B /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+
+		05E5ACE0000000000000000C /* Onespace */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Onespace; sourceTree = "<group>"; };
+		05E5ACE0000000000000000D /* OnespaceTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OnespaceTests; sourceTree = "<group>"; };
+
+		05E5ACE0000000000000000E = {
+			isa = PBXGroup;
+			children = (
+				05E5ACE0000000000000000B /* README.md */,
+				05E5ACE0000000000000000C /* Onespace */,
+				05E5ACE0000000000000000D /* OnespaceTests */,
+				05E5ACE0000000000000000A /* Info.plist */,
+				05E5ACE0000000000000000F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		05E5ACE0000000000000000F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				05E5ACE00000000000000008 /* Onespace.app */,
+				05E5ACE00000000000000009 /* OnespaceTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+
+		05E5ACE00000000000000007 /* Onespace */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 05E5ACE00000000000000010;
+			buildPhases = (
+				05E5ACE00000000000000011,
+				05E5ACE00000000000000012,
+				05E5ACE00000000000000013,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				05E5ACE0000000000000000C /* Onespace */,
+			);
+			name = Onespace;
+			packageProductDependencies = (
+				05E5ACE00000000000000002 /* OnespaceCore */,
+			);
+			productName = Onespace;
+			productReference = 05E5ACE00000000000000008 /* Onespace.app */;
+			productType = "com.apple.product-type.application";
+		};
+		05E5ACE00000000000000014 /* OnespaceTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 05E5ACE00000000000000015;
+			buildPhases = (
+				05E5ACE00000000000000016,
+				05E5ACE00000000000000017,
+				05E5ACE00000000000000018,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				05E5ACE00000000000000019,
+			);
+			fileSystemSynchronizedGroups = (
+				05E5ACE0000000000000000D /* OnespaceTests */,
+			);
+			name = OnespaceTests;
+			packageProductDependencies = (
+				05E5ACE00000000000000004 /* OnespaceCore */,
+			);
+			productName = OnespaceTests;
+			productReference = 05E5ACE00000000000000009 /* OnespaceTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+
+		05E5ACE00000000000000006 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					05E5ACE00000000000000007 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					05E5ACE00000000000000014 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 05E5ACE00000000000000007;
+					};
+				};
+			};
+			buildConfigurationList = 05E5ACE0000000000000001A;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 05E5ACE0000000000000000E;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				05E5ACE0000000000000001B /* XCLocalSwiftPackageReference "OnespaceCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 05E5ACE0000000000000000F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				05E5ACE00000000000000007 /* Onespace */,
+				05E5ACE00000000000000014 /* OnespaceTests */,
+			);
+		};
+
+		05E5ACE00000000000000011 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000012 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				05E5ACE00000000000000001 /* OnespaceCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000013 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000016 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000017 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				05E5ACE00000000000000003 /* OnespaceCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000018 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000019 = {
+			isa = PBXTargetDependency;
+			target = 05E5ACE00000000000000007 /* Onespace */;
+			targetProxy = 05E5ACE00000000000000005;
+		};
+
+		05E5ACE0000000000000001C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		05E5ACE0000000000000001D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		05E5ACE0000000000000001E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Onespace;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Onespace shows your calendar events and adds the ones you create.";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.onespace.swiftui;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		05E5ACE0000000000000001F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Onespace;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Onespace shows your calendar events and adds the ones you create.";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.onespace.swiftui;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		05E5ACE00000000000000020 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.onespace.swiftui.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Onespace.app/Onespace";
+			};
+			name = Debug;
+		};
+		05E5ACE00000000000000021 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.onespace.swiftui.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Onespace.app/Onespace";
+			};
+			name = Release;
+		};
+		05E5ACE0000000000000001A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				05E5ACE0000000000000001C /* Debug */,
+				05E5ACE0000000000000001D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		05E5ACE00000000000000010 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				05E5ACE0000000000000001E /* Debug */,
+				05E5ACE0000000000000001F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		05E5ACE00000000000000015 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				05E5ACE00000000000000020 /* Debug */,
+				05E5ACE00000000000000021 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+
+		05E5ACE0000000000000001B /* XCLocalSwiftPackageReference "OnespaceCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = OnespaceCore;
+		};
+		05E5ACE00000000000000002 /* OnespaceCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OnespaceCore;
+		};
+		05E5ACE00000000000000004 /* OnespaceCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OnespaceCore;
+		};
+	};
+	rootObject = 05E5ACE00000000000000006 /* Project object */;
+}
