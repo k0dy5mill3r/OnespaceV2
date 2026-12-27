@@ -3,7 +3,7 @@
 Notes + handwriting, calendar, reminders, home projects, upkeep logs, countdowns. Owner/tester: kody (Samsung S24 Ultra, S Pen).
 One React app for Windows 11 and macOS (Tauri v2), Android and iOS (Capacitor 8). It will replace the shipping Kotlin app, whose
 source is in `legacy/android-native/`. **Status: every section works, plus sync, automatic backups, import, export, search, tray and the four layouts.
-Not ported: weather at the current location, widgets, tiles, sharing into the app. iOS and macOS are never compiled here.**
+Not ported: weather at the current location, widgets, tiles, sharing into the app. iOS and macOS compile only on kody's Mac.**
 
 ## Layout
 - `src/main.tsx` picks the adapter, then renders `src/app/` (UI: React 19, TypeScript, Vite 8, Tailwind 4; colors in `src/styles.css`)
@@ -129,7 +129,7 @@ Paste the IDs into `src/data/sync/clients.ts`, then build again. They're public,
 - `npm run android` — builds, syncs, opens Android Studio. From a terminal: `npm run mobile:sync`, then `gradlew :app:assembleDebug` in `android/`
   with `JAVA_HOME` set to Android Studio's `jbr` and `ANDROID_HOME` to the SDK. Gradle stays at 9.5: 8.x can't run on Java 25, and 9.6 breaks this Android plugin
   The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A release (`:app:bundleRelease`) needs a signing key, which isn't set up
-- iOS, on a Mac with Xcode only: `npm run ios`, then pick a team and run or archive there. Its version is `MARKETING_VERSION` in `project.pbxproj`: raise it with `package.json`'s
+- iOS, on a Mac with Xcode only: `npm run ios`, then run or archive there. Never save the team in the project (public repository): pass `DEVELOPMENT_TEAM=<id> -allowProvisioningUpdates` to `xcodebuild`, install with `xcrun devicectl device install app`. A free account's build stops opening after 7 days; install over it, never delete the app. Its version is `MARKETING_VERSION` in `project.pbxproj`: raise it with `package.json`'s
 - Capacitor stays at 8 until the SQLite and file picker plugins support 9. `overrides` in `package.json` gives its CLI `tar` 8 (security fixes); drop that once the CLI asks for 8 itself
 
 ## Working style
