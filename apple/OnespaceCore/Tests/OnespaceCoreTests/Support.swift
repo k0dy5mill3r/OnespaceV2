@@ -17,8 +17,7 @@ final class Sandbox {
         store = try Store(storage: storage)
     }
     func file(_ name: String) -> URL { storage.root.appendingPathComponent(name) }
-    isolated deinit {
-        store.close()
+    deinit { // the database closes itself
         try? FileManager.default.removeItem(at: storage.root)
     }
 

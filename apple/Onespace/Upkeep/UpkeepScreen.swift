@@ -86,7 +86,7 @@ struct UpkeepItemScreen: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     var body: some View {
-        let item = store.upkeepItems().first { $0.id == id } ?? (id == UpkeepItem.generalId ? UpkeepItem(asset: nil, tasks: [], logs: []) : nil)
+        let item = store.upkeepItems().first { $0.id == id } ?? (id == UpkeepItem.generalId ? UpkeepItem(asset: nil) : nil)
         if let item {
             let suggestions = QuickTask.suggestions(vehicle: item.asset?.category == .vehicle).filter { s in !item.tasks.contains { $0.task.title == s.title } }
             ScreenScroll(maxWidth: 808) {

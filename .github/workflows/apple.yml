@@ -32,6 +32,7 @@ jobs:
         if: matrix.device == 'iPhone'
         run: swift test --package-path OnespaceCore
       - name: Build and test
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -version
           case ${{ matrix.device }} in iPhone) name='iPhone [0-9]+' ;; *) name='iPad Pro' ;; esac
@@ -40,7 +41,7 @@ jobs:
           set +e
           xcodebuild test -project Onespace.xcodeproj -scheme Onespace -destination "id=$id" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > build.log 2>&1
           status=$?
-          grep -E '(error|warning): |Test Case .*(passed|failed)|\*\* TEST' build.log | sort -u | tail -150
+          grep -E '(error|warning): |swift:[0-9]+: |Test Case .*(passed|failed)|\*\* TEST' build.log | grep -v 'not stripping' | sort -u | tail -150
           [ $status -eq 0 ] || grep -E 'error: ' build.log | sort -u | head -9 | sed "s|$PWD/||; s/^/::error::/"
           exit $status
       - name: Screenshots

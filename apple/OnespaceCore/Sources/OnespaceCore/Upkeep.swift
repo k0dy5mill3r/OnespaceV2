@@ -66,6 +66,7 @@ public struct UpkeepItem: Identifiable, Equatable {
     /// The group for upkeep that isn't tied to one item.
     public static let generalId = "general"
     public let asset: Asset?, tasks: [DueTask], logs: [UpkeepLog]
+    public init(asset: Asset?, tasks: [DueTask] = [], logs: [UpkeepLog] = []) { (self.asset, self.tasks, self.logs) = (asset, tasks, logs) }
     public var id: String { asset?.id ?? Self.generalId }
     public var name: String { asset.map { $0.name.trimmingCharacters(in: .whitespaces).isEmpty ? "Untitled item" : $0.name } ?? "Around the house" }
     public var spent: Int { logs.reduce(0) { $0 + ($1.costCents ?? 0) } }

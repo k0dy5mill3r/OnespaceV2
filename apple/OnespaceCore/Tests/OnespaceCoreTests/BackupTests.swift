@@ -27,7 +27,7 @@ import Testing
         #expect(try Backup.inspect(zip) == made)
 
         // Something else happens, then the backup comes back.
-        try box.store.trash(box.store.page(note)!)
+        _ = try box.store.trash(box.store.page(note)!)
         try box.store.quickAdd("Later")
         try Backup.prepare(zip, in: box.storage)
         #expect(box.store.reminders.count == 2) // nothing has changed yet

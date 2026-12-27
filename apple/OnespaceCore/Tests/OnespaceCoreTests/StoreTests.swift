@@ -30,7 +30,7 @@ import Testing
         var r = store.draftReminder(dueAt: Days.at(minutes: 600, on: Days.of(2026, 1, 1)))
         (r.title, r.hasTime, r.repeat) = ("Stretch", true, .weekdays)
         try store.saveReminder(r)
-        try store.complete(store.reminders[0], now: Days.at(minutes: 700, on: Days.of(2026, 3, 7))) // a Saturday
+        _ = try store.complete(store.reminders[0], now: Days.at(minutes: 700, on: Days.of(2026, 3, 7))) // a Saturday
         #expect(store.reminders[0].completedAt == nil)
         #expect(store.reminders[0].dueAt == Days.at(minutes: 600, on: Days.of(2026, 3, 9)))
     }
@@ -132,12 +132,12 @@ import Testing
         editor.insert(.image, after: nil, text: name)
         try editor.close()
         try store.saveInk(note, strokes: [InkStroke(id: 1, tool: .pen, color: 0xFF000000, width: 2, points: [1, 2, 0.5])], drawing: Data([9]))
-        try store.trash(store.page(book)!)
+        _ = try store.trash(store.page(book)!)
         #expect(store.trashedPages.map(\.id) == [book])
         try store.restore(store.page(book)!)
         #expect(store.tree.children(book).map(\.id) == [note])
-        try store.trash(store.page(note)!)
-        try store.trash(store.page(book)!)
+        _ = try store.trash(store.page(note)!)
+        _ = try store.trash(store.page(book)!)
         try store.deleteForever([store.page(book)!])
         #expect(store.pages.isEmpty)
         #expect(store.storage.names(in: .noteImages).isEmpty)
@@ -146,8 +146,8 @@ import Testing
 
     @Test func aNoteWhoseHomeIsGoneGoesToQuickNotes() throws {
         let book = try store.createPage(in: nil, title: "Book"), note = try store.createPage(in: book, title: "Note")
-        try store.trash(store.page(note)!)
-        try store.trash(store.page(book)!)
+        _ = try store.trash(store.page(note)!)
+        _ = try store.trash(store.page(book)!)
         try store.restore(store.page(note)!)
         #expect(store.page(store.page(note)!.parentId)?.title == "Quick notes")
     }

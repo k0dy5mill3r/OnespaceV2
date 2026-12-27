@@ -6,7 +6,7 @@ import UserNotifications
 @MainActor
 final class AlertScheduler {
     private var task: Task<Void, Never>?
-    static let doneAction = "done", reminderCategory = "reminder"
+    nonisolated static let doneAction = "done", reminderCategory = "reminder"
 
     func sync(_ store: Store) {
         task?.cancel()
