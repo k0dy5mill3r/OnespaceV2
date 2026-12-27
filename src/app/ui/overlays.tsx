@@ -92,7 +92,7 @@ export function Drawer({ title, children, actions, onClose }: { title: string; c
   const phone = useLayout().size === 'phone';
   return (
     <Modal className={phone ? 'overlay-sheet' : 'overlay-drawer'} labelledBy={titleId} onClose={onClose}>
-      <div className={`flex flex-col ${phone ? 'max-h-[92dvh]' : 'h-full'}`}>
+      <div className={`flex flex-col ${phone ? 'max-h-[calc(92dvh-var(--keyboard,0px))]' : 'h-full'}`}>
         <header className="flex items-center gap-2 py-3 pr-3 pl-6">
           <h2 id={titleId} className="min-w-0 flex-1 truncate text-lg font-semibold">
             {title}

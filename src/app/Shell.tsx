@@ -39,7 +39,7 @@ export function Shell() {
   ]);
   return (
     <div
-      className="shell flex h-dvh overflow-hidden max-md:flex-col"
+      className="shell flex h-[calc(100dvh-var(--keyboard,0px))] overflow-hidden max-md:flex-col"
       // Selected text keeps the system's menu, for copying.
       onContextMenu={(event) => getSelection()?.isCollapsed !== false && menu(event)}
     >

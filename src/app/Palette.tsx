@@ -140,7 +140,7 @@ function Palette({ close }: { close: () => void }) {
   let index = -1;
   return (
     <Modal className="overlay-palette" label="Search and commands" onClose={close} lightDismiss onKeyDown={onKeyDown}>
-      <div className="flex max-h-[min(34rem,74dvh)] flex-col">
+      <div className="flex max-h-[min(34rem,calc(74dvh-var(--keyboard,0px)))] flex-col">
         <div className="flex items-center gap-3 border-b border-line px-5">
           <Icon name="search" className="text-on-surface-variant" />
           <input

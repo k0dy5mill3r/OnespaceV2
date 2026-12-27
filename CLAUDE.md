@@ -8,7 +8,7 @@ Not ported: weather at the current location, widgets, tiles, sharing into the ap
 ## Layout
 - `src/main.tsx` picks the adapter, then renders `src/app/` (UI: React 19, TypeScript, Vite 8, Tailwind 4; colors in `src/styles.css`)
 - `src/app/App.tsx` opens the data, alerts and tray, then shows `Shell.tsx` (sidebar, rail, tabs) inside `lock/AppLock.tsx`, which mounts none of it while locked. One folder per section; `today/` opens first, `notes/` holds the editor and ink, `backup/` sync and backups (shown in Settings)
-- `src/app/` helpers: `router.ts` (hash routes, sections), `layout.ts` (widths, saved panel choices, the dragged list width), `session.ts` (`useSession`, `flushAll`),
+- `src/app/` helpers: `router.ts` (hash routes, sections), `layout.ts` (widths, saved panel choices, the dragged list width), `session.ts` (`useSession`, `flushAll`), `keyboard.ts` (iOS: `--keyboard`, its height; full-height layouts subtract it),
   `commands.ts` (shortcuts, context-aware New), `Palette.tsx`, `Inspector.tsx` (side panel), `ui/` (parts, dialogs, menus, icons)
 - `src/data/` — shared by every system: `index.ts` (`openData`, at start and after a restore), `schema.ts` (version 12, from Room's `12.json`; `ONESPACE_SQL`: our own tables),
   `upgrade.ts` (versions 2–11 → 12), `settings.ts` (the Kotlin app's DataStore file), `backup.ts`, `restore.ts`
@@ -129,7 +129,7 @@ Paste the IDs into `src/data/sync/clients.ts`, then build again. They're public,
 - `npm run android` — builds, syncs, opens Android Studio. From a terminal: `npm run mobile:sync`, then `gradlew :app:assembleDebug` in `android/`
   with `JAVA_HOME` set to Android Studio's `jbr` and `ANDROID_HOME` to the SDK. Gradle stays at 9.5: 8.x can't run on Java 25, and 9.6 breaks this Android plugin
   The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A release (`:app:bundleRelease`) needs a signing key, which isn't set up
-- iOS, on a Mac with Xcode only: `npm run ios`, then pick a team and run or archive there
+- iOS, on a Mac with Xcode only: `npm run ios`, then pick a team and run or archive there. Its version is `MARKETING_VERSION` in `project.pbxproj`: raise it with `package.json`'s
 - Capacitor stays at 8 until the SQLite and file picker plugins support 9. `overrides` in `package.json` gives its CLI `tar` 8 (security fixes); drop that once the CLI asks for 8 itself
 
 ## Working style

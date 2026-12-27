@@ -97,6 +97,16 @@
   .field:focus {
     @apply border-primary bg-raised outline-none;
   }
+  /* iOS gives its own date and time boxes a width that ignores ours, so a date covered the time beside it. */
+  @supports (-webkit-touch-callout: none) {
+    .field:is([type='date'], [type='time']) {
+      appearance: none;
+      min-width: 0;
+    }
+    .field::-webkit-date-and-time-value {
+      text-align: left;
+    }
+  }
 
   /* A wash of one accent behind text in that accent, darkened until it's readable. */
   .pill {
@@ -121,10 +131,17 @@
       display: none;
     }
   }
+  /* With a mouse or trackpad the pointer isn't coarse, but the iOS keyboard can still be up. */
+  :root[data-keyboard] .tabs {
+    /* Important: the bar's own `flex` is in a later layer. */
+    display: none !important;
+  }
 
   /* Every overlay is a native dialog, so Escape and focus work without help. */
   .overlay {
     @apply max-h-none max-w-none bg-raised p-0 text-on-surface shadow-float;
+    /* Dialogs and sheets sit above the iOS keyboard (keyboard.ts). */
+    bottom: var(--keyboard, 0px);
   }
   .overlay::backdrop {
     background: light-dark(#1b1b2152, #000000a3);
@@ -146,11 +163,11 @@
     background: transparent;
   }
   .overlay-drawer {
-    @apply mt-0 mr-0 mb-0 ml-auto h-dvh w-[min(27rem,100vw)] rounded-l-[28px];
+    @apply mt-0 mr-0 mb-0 ml-auto h-[calc(100dvh-var(--keyboard,0px))] w-[min(27rem,100vw)] rounded-l-[28px];
     animation: from-right 220ms var(--ease-settle);
   }
   .overlay-sheet {
-    @apply mx-0 mt-auto mb-0 max-h-[92dvh] w-full rounded-t-[28px];
+    @apply mx-0 mt-auto mb-0 max-h-[calc(92dvh-var(--keyboard,0px))] w-full rounded-t-[28px];
     animation: from-below 240ms var(--ease-settle);
   }
   .overlay-viewer {
