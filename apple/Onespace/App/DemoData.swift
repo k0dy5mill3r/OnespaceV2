@@ -7,6 +7,8 @@ import PencilKit
 enum DemoData {
     private static let arguments = ProcessInfo.processInfo.arguments
     static var isWanted: Bool { arguments.contains("-demo") }
+    /// The simulator has no Pencil, so UI tests let a finger take the way a Pencil's touches do.
+    static let fingersArePencils = arguments.contains("-fingers-are-pencils")
 
     static func fill(_ store: Store, _ router: Router) {
         do {

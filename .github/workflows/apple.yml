@@ -45,6 +45,7 @@ jobs:
           [ $status -eq 0 ] || grep -E 'error: ' build.log | sort -u | head -9 | sed "s|$PWD/||; s/^/::error::/"
           exit $status
       - name: Screenshots
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p shots
           xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null

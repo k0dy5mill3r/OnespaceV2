@@ -25,8 +25,14 @@ final class NoteCanvas: PKCanvasView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard isTyping, let writing, let hit = writing.hitTest(convert(point, to: writing), with: event) else { return super.hitTest(point, with: event) }
         // The Pencil always writes. Its gesture sees touches on what's inside the view it belongs to; if that isn't this one, hand them over.
-        if drawingGestureRecognizer.view !== self, event?.allTouches?.contains(where: { $0.type == .pencil }) == true { return super.hitTest(point, with: event) }
+        if drawingGestureRecognizer.view !== self, event?.allTouches?.contains(where: { Self.isPencil($0) }) == true { return super.hitTest(point, with: event) }
         return hit
+    }
+    private static func isPencil(_ touch: UITouch) -> Bool {
+        #if DEBUG
+        if DemoData.fingersArePencils { return true }
+        #endif
+        return touch.type == .pencil
     }
 }
 
@@ -165,6 +171,7 @@ final class NotePageController: UIViewController, PKCanvasViewDelegate, PKToolPi
         isShowing = true
         canvas.drawing = session.drawing
         isShowing = false
+        countForTests()
         canvas.steps.removeAllActions() // earlier steps hold strokes in their old places
         session.inkStepsChanged(canvas.steps)
         fit()
@@ -176,6 +183,9 @@ final class NotePageController: UIViewController, PKCanvasViewDelegate, PKToolPi
         canvas.isTyping = !drawing
         writing.view.isUserInteractionEnabled = !drawing
         canvas.drawingPolicy = drawing && !pencilOnly ? .anyInput : .pencilOnly
+        #if DEBUG
+        if DemoData.fingersArePencils { canvas.drawingPolicy = .anyInput }
+        #endif
         if #available(iOS 18.0, *) { canvas.isDrawingEnabled = session.canDraw } else { canvas.drawingGestureRecognizer.isEnabled = session.canDraw }
         // With fingers drawing, two of them scroll.
         guard view.window != nil else { return }
@@ -187,8 +197,15 @@ final class NotePageController: UIViewController, PKCanvasViewDelegate, PKToolPi
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard !isShowing else { return }
         session.drew(canvasView.drawing)
+        countForTests()
         session.inkStepsChanged(canvas.steps)
         fit()
+    }
+    /// UI tests can't see ink, only names.
+    private func countForTests() {
+        #if DEBUG
+        if DemoData.isWanted { canvas.accessibilityIdentifier = "canvas-\(canvas.drawing.strokes.count)" }
+        #endif
     }
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
         // Someone wrote with the Pencil while typing: go on drawing, with the tools at hand.

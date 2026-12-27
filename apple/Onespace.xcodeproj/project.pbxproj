@@ -17,6 +17,15 @@
 			remoteInfo = Onespace;
 		};
 
+		05E5ACE00000000000000030 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 05E5ACE00000000000000006 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 05E5ACE00000000000000007;
+			remoteInfo = Onespace;
+		};
+
+		05E5ACE00000000000000031 /* OnespaceUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OnespaceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		05E5ACE00000000000000008 /* Onespace.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Onespace.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		05E5ACE00000000000000009 /* OnespaceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OnespaceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		05E5ACE0000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -25,12 +34,15 @@
 		05E5ACE0000000000000000C /* Onespace */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Onespace; sourceTree = "<group>"; };
 		05E5ACE0000000000000000D /* OnespaceTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OnespaceTests; sourceTree = "<group>"; };
 
+		05E5ACE00000000000000032 /* OnespaceUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OnespaceUITests; sourceTree = "<group>"; };
+
 		05E5ACE0000000000000000E = {
 			isa = PBXGroup;
 			children = (
 				05E5ACE0000000000000000B /* README.md */,
 				05E5ACE0000000000000000C /* Onespace */,
 				05E5ACE0000000000000000D /* OnespaceTests */,
+				05E5ACE00000000000000032 /* OnespaceUITests */,
 				05E5ACE0000000000000000A /* Info.plist */,
 				05E5ACE0000000000000000F /* Products */,
 			);
@@ -41,6 +53,7 @@
 			children = (
 				05E5ACE00000000000000008 /* Onespace.app */,
 				05E5ACE00000000000000009 /* OnespaceTests.xctest */,
+				05E5ACE00000000000000031 /* OnespaceUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -94,6 +107,28 @@
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 
+		05E5ACE00000000000000033 /* OnespaceUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 05E5ACE00000000000000034;
+			buildPhases = (
+				05E5ACE00000000000000035,
+				05E5ACE00000000000000036,
+				05E5ACE00000000000000037,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				05E5ACE00000000000000038,
+			);
+			fileSystemSynchronizedGroups = (
+				05E5ACE00000000000000032 /* OnespaceUITests */,
+			);
+			name = OnespaceUITests;
+			productName = OnespaceUITests;
+			productReference = 05E5ACE00000000000000031 /* OnespaceUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+
 		05E5ACE00000000000000006 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
@@ -105,6 +140,10 @@
 						CreatedOnToolsVersion = 16.0;
 					};
 					05E5ACE00000000000000014 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 05E5ACE00000000000000007;
+					};
+					05E5ACE00000000000000033 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = 05E5ACE00000000000000007;
 					};
@@ -129,6 +168,7 @@
 			targets = (
 				05E5ACE00000000000000007 /* Onespace */,
 				05E5ACE00000000000000014 /* OnespaceTests */,
+				05E5ACE00000000000000033 /* OnespaceUITests */,
 			);
 		};
 
@@ -175,6 +215,32 @@
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000035 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000036 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000037 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05E5ACE00000000000000038 = {
+			isa = PBXTargetDependency;
+			target = 05E5ACE00000000000000007 /* Onespace */;
+			targetProxy = 05E5ACE00000000000000030;
 		};
 		05E5ACE00000000000000019 = {
 			isa = PBXTargetDependency;
@@ -292,6 +358,35 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Onespace.app/Onespace";
 			};
 			name = Release;
+		};
+		05E5ACE00000000000000039 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.onespace.swiftui.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Onespace;
+			};
+			name = Debug;
+		};
+		05E5ACE0000000000000003A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.onespace.swiftui.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Onespace;
+			};
+			name = Release;
+		};
+		05E5ACE00000000000000034 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				05E5ACE00000000000000039 /* Debug */,
+				05E5ACE0000000000000003A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
 		};
 		05E5ACE0000000000000001A = {
 			isa = XCConfigurationList;
