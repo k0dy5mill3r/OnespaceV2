@@ -167,10 +167,12 @@ export interface NewPage {
 export function pageRows(pages: readonly Page[], { id = newId(), parentId, title = '', icon = null, folder = false, coverColor = null, linked = true }: NewPage, blocks?: (pageId: string) => Block[]) {
   const now = Date.now();
   const note = parentId !== null && !folder;
+  const parent = pages.find((p) => p.id === parentId);
   const row = {
     id, folderId: null, parentId, title, icon, coverColor, isFavorite: false, trashedAt: null, createdAt: now, updatedAt: now,
     sortOrder: nextSort(pages.filter((p) => p.parentId === parentId)), ink: '', items: '',
-    paper: pages.find((p) => p.id === parentId)?.paper ?? 'BLANK', isFolder: folder && parentId !== null, projectId: null,
+    // A note starts on ruled paper, or on the paper of the note it's in.
+    paper: !note ? 'BLANK' : parent && !isContainer(parent) ? parent.paper : 'RULED', isFolder: folder && parentId !== null, projectId: null,
   };
   const content = note ? (blocks?.(id) ?? [newBlock(id, 1)]) : [];
   return { id, row, statements: [insert('pages', row), ...content.map((b) => insert('blocks', b)), ...(parentId === null || !linked ? [] : [link(parentId, id)])] };

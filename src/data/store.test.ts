@@ -12,7 +12,7 @@ import { openNote } from './notes/editor';
 import { applyFixes, readForFixes, suggestFixes } from './notes/formatFixes';
 import type { Block } from './model';
 import { chosenWith, dropAt, dropsInside, picking, toggled } from '../app/notes/organize';
-import { canMove, createPage, deleteForever, duplicateNote, FOLDER_COLOR, glyphOf, groupIntoFolder, movePage, pageTree, placePages, restorePage, sortPages, tidyContainers, trashedPages, trashPage, type PageSort } from './pages';
+import { editPage, canMove, createPage, deleteForever, duplicateNote, FOLDER_COLOR, glyphOf, groupIntoFolder, movePage, pageTree, placePages, restorePage, sortPages, tidyContainers, trashedPages, trashPage, type PageSort } from './pages';
 import { deleteProject, draftProject, ensureNote, saveProject } from './projects';
 import { completeReminder, deleteList, deleteReminder, draftReminder, quickAdd, saveReminder } from './reminders';
 import { searchNotes } from './search';
@@ -34,6 +34,9 @@ describe('pages', () => {
   it('keeps notes inside notes, also after a start', async () => {
     const book = await createPage(store, { parentId: null, title: 'Home' });
     const [trip, packing] = [await createPage(store, { parentId: book, title: 'Trip' }), await createPage(store, { parentId: book, title: 'Packing' })];
+    // Notes start on ruled paper, and notes inside a note on that note's.
+    const paperOf = (id: string) => store.get().pages.find((p) => p.id === id)!.paper;
+    expect([book, trip].map(paperOf)).toEqual(['BLANK', 'RULED']);
     const folder = await createPage(store, { parentId: book, title: 'Old', folder: true });
     const open = await openNote(store, platform, trip, (e) => { throw e; });
     open.type(open.get().blocks[0]!.id, 'Not saved yet', 13);
@@ -54,7 +57,9 @@ describe('pages', () => {
   it('marks pages that only hold pages as folders', async () => {
     const book = await createPage(store, { parentId: null, title: 'Home' });
     const old = await createPage(store, { parentId: book, title: 'Old folder' }, () => []);
-    await createPage(store, { parentId: old, title: 'Inside' });
+    await editPage(store, old, { paper: 'GRID' });
+    const within = await createPage(store, { parentId: old, title: 'Inside' });
+    expect(store.get().pages.find((p) => p.id === within)!.paper).toBe('GRID');
     await tidyContainers(store);
     expect(page(old).isFolder).toBe(true);
   });

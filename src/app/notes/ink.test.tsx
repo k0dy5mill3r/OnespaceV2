@@ -8,6 +8,9 @@ import { DEFAULT_TOOLS, InkLayer, type ToolName } from './ink';
 const effects = vi.hoisted(() => [] as (() => void | (() => void))[]);
 vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), useEffect: (effect: () => void) => void effects.push(effect) }));
 
+const zoom = vi.hoisted(() => ({ now: 1, by: [] as number[][] }));
+vi.mock('./zoom', () => ({ noteZoom: () => zoom.now, zoomBy: (...to: number[]) => void zoom.by.push(to) }));
+
 // Letters need a laid-out page. Here the pen takes the one letter whose place it touches: 10 wide each, on a line at y 300.
 const TEXT_Y = 300;
 vi.mock('./textEraser', () => ({
@@ -23,6 +26,9 @@ vi.mock('./textEraser', () => ({
 
 class Sheet extends EventTarget {
   captured: number[] = [];
+  /** How much of the page is left of it: the margin. */
+  offsetLeft = 32;
+  contains = () => true;
   getBoundingClientRect = () => ({ left: 100, top: 50 });
   setPointerCapture = (id: number) => void this.captured.push(id);
 }
@@ -37,7 +43,11 @@ interface More {
 
 const line = (id: string, y: number): Stroke => ({ id, tool: 'PEN', color: 1, width: 2, points: [0, y, 1, 100, y, 1] });
 let stop: () => void = () => undefined;
-afterEach(() => stop());
+afterEach(() => {
+  stop();
+  zoom.now = 1;
+  zoom.by = [];
+});
 /** Frames wait until a test draws them. */
 let frames: ((time: number) => void)[] = [];
 vi.stubGlobal('requestAnimationFrame', (frame: (time: number) => void) => frames.push(frame));
@@ -67,7 +77,7 @@ function open({ tool = 'PEN' as ToolName, active = true, finger = true, strokes 
     const event = new Event(type, { cancelable: true, bubbles: true });
     const stopped = vi.spyOn(event, 'stopPropagation');
     for (const [k, value] of Object.entries({ timeStamp: now, ...values })) Object.defineProperty(event, k, { value });
-    (type === 'contextmenu' ? around : sheet).dispatchEvent(event);
+    (type === 'contextmenu' || type === 'touchstart' ? around : sheet).dispatchEvent(event);
     return { prevented: event.defaultPrevented, stopped: stopped.mock.calls.length > 0 };
   };
   /** Positions are on the page, whose corner is at 100, 50 in the window. */
@@ -97,6 +107,17 @@ describe('drawing with a pen', () => {
     expect(n.sheet.captured).toEqual([1]);
     const height = (p: number) => Math.max(...[...strokePath({ ...stroke!, width: 10, points: [0, 0, p, 50, 0, p] }).matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((m) => Number(m[1])));
     expect(height(1)).toBeGreaterThan(height(0.2) * 1.5);
+  });
+
+  it('writes on the page whatever its zoom, in the margin too but never past its edge', () => {
+    zoom.now = 2;
+    const n = open();
+    n.down('pen', 1, 100, 60);
+    n.move('pen', 1, -200, 60);
+    n.up('pen', 1, -200, 60);
+    const [stroke] = n.strokes();
+    expect(stroke!.points.slice(0, 2)).toEqual([50, 30]);
+    expect(stroke!.points.slice(-3, -1)).toEqual([-32, 30]);
   });
 
   it('writes while typing too, where fingers and mice do not', () => {
@@ -339,6 +360,49 @@ describe('fingers', () => {
     expect(frames.length).toBe(1);
     n.down('pen', 1, 0, 0);
     expect(frames.length).toBe(0);
+  });
+
+  it('zoom with two around the middle between them, and never while they only scroll or lie beside the pen', () => {
+    const n = open();
+    const pinch = () => {
+      n.down('touch', 2, 100, 100);
+      n.down('touch', 3, 200, 100, { isPrimary: false });
+      for (const by of [20, 40, 60]) {
+        n.move('touch', 2, 100 - by, 100);
+        n.move('touch', 3, 200 + by, 100);
+      }
+      n.up('touch', 2, 40, 100);
+      n.up('touch', 3, 260, 100);
+    };
+    pinch();
+    // Positions in the window, where the page's corner is at 100, 50. Nothing goes on by itself after a pinch.
+    expect(zoom.by).toEqual([[180 / 140, 250, 150], [220 / 180, 250, 150]]);
+    expect([n.strokes(), frames.length]).toEqual([[], 0]);
+    zoom.by = [];
+    n.down('pen', 1, 0, 0);
+    n.up('pen', 1, 0, 0);
+    pinch();
+    n.wait(1000);
+    n.down('touch', 2, 100, 100);
+    n.down('touch', 3, 100, 130, { isPrimary: false });
+    for (const y of [40, 80, 120]) {
+      n.move('touch', 2, 100, 100 + y);
+      n.move('touch', 3, 100, 130 + y);
+    }
+    expect(zoom.by).toEqual([]);
+  });
+
+  it('are ours to zoom with as soon as there are two, also when only the pen draws', () => {
+    const n = open({ finger: false, active: false });
+    n.down('touch', 2, 100, 100);
+    expect(n.fire('touchstart', { touches: [1] }).prevented).toBe(false);
+    n.down('touch', 3, 200, 100, { isPrimary: false });
+    expect(n.fire('touchstart', { touches: [1, 2] }).prevented).toBe(true);
+    n.move('touch', 2, 80, 100);
+    n.move('touch', 3, 220, 100);
+    n.move('touch', 2, 60, 100);
+    n.move('touch', 3, 240, 100);
+    expect(zoom.by.length).toBe(1);
   });
 
   it('are left to the page when only the pen draws', () => {

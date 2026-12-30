@@ -19,6 +19,10 @@
   --color-indicator: light-dark(#dae2f9, #3e4759);
   --color-on-indicator: light-dark(#131c2b, #dae2f9);
   --color-search: light-dark(#e7e8ee, #282a2f);
+  /* Ruled notes: white paper, light blue lines and the red one that sets off the margin. */
+  --color-paper: light-dark(#ffffff, #111318);
+  --color-rule: light-dark(#bfe3fa, #2b4456);
+  --color-red-line: light-dark(#ee4b4b, #a34a4c);
   --color-outline: light-dark(#74777f, #8e9099);
   --color-on-surface: light-dark(#191c20, #e2e2e9);
   --color-on-surface-variant: light-dark(#44474e, #c4c6d0);

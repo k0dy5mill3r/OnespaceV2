@@ -22,7 +22,9 @@ export const drawing: Drawing = {
   async ink(strokes) {
     const box = boundsOf(strokes);
     if (!box) return null;
-    const right = Math.max(1, box.right + 24);
+    // Handwriting beside the red line is left of the page's corner.
+    const left = Math.min(0, box.left < 0 ? box.left - 4 : 0);
+    const right = Math.max(1, box.right + 24) - left;
     const bottom = Math.max(1, box.bottom + 24);
     // Sharp, but never so big that a long page runs out of memory.
     const scale = Math.min(2, Math.sqrt(16e6 / (right * bottom)), 16384 / bottom, 4096 / right);
@@ -31,6 +33,7 @@ export const drawing: Drawing = {
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.scale(scale, scale);
+    context.translate(-left, 0);
     paintInk(context, strokes);
     return { bytes: await toBytes(canvas, 'image/png'), width: canvas.width, height: canvas.height, shown: right };
   },

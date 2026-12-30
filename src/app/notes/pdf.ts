@@ -12,6 +12,7 @@ import { toBytes } from '../pictures';
 import { flushAll, type Session } from '../session';
 import { run, toast } from '../ui/host';
 import { paintInk } from './drawing';
+import { noteZoom } from './zoom';
 
 /**
  * A PDF of the open note. Handwriting sits where it was written beside the text, so everything is drawn at the place
@@ -94,7 +95,8 @@ async function build(session: Session, page: Page, sheet: HTMLElement): Promise<
   const origin = sheet.getBoundingClientRect();
   const placeOf = (el: Element) => {
     const r = el.getBoundingClientRect();
-    return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
+    const zoom = noteZoom();
+    return { x: (r.left - origin.left) / zoom, y: (r.top - origin.top) / zoom, w: r.width / zoom, h: r.height / zoom };
   };
   const pieces: Piece[] = [];
   const shape = ({ x, y, w, h }: ReturnType<typeof placeOf>, radius: number, paint: (context: CanvasRenderingContext2D) => void) =>
@@ -231,7 +233,9 @@ async function build(session: Session, page: Page, sheet: HTMLElement): Promise<
 
   // ---------- The title, above it all
 
-  const width = Math.max(sheet.clientWidth, ...(decodeItems(await readPart(store.db, page.id, 'items')) ?? []).map((i) => i.x + i.w + 12), (boundsOf(strokes)?.right ?? 0) + 12);
+  // Handwriting beside the red line is left of the text.
+  const left = Math.min(0, Math.floor((boundsOf(strokes)?.left ?? 0) - 4));
+  const width = -left + Math.max(sheet.clientWidth, ...(decodeItems(await readPart(store.db, page.id, 'items')) ?? []).map((i) => i.x + i.w + 12), (boundsOf(strokes)?.right ?? 0) + 12);
   const head: Piece[] = [];
   const unit = width / 840;
   const titleStyle = plain(30 * unit, 600);
@@ -276,12 +280,12 @@ async function build(session: Session, page: Page, sheet: HTMLElement): Promise<
       if (bottom <= start || top >= end) continue;
       const dy = (piece.shift ?? 0) - start;
       context.save();
-      context.translate(0, dy);
+      context.translate(piece.shift === undefined ? 0 : -left, dy);
       await piece.draw(context);
       context.restore();
       if (piece.text && top >= start) {
         const t = piece.text;
-        text.push({ text: t.text, x: MARGIN + t.x * points, y: MARGIN + (t.baseline + dy) * points, width: t.width * points, size: t.size * points });
+        text.push({ text: t.text, x: MARGIN + (t.x - (piece.shift === undefined ? 0 : left)) * points, y: MARGIN + (t.baseline + dy) * points, width: t.width * points, size: t.size * points });
       }
     }
     out.push({ jpeg: await toBytes(canvas, 'image/jpeg', 0.9), width: canvas.width, height: canvas.height, text });

@@ -26,6 +26,7 @@ import { toTextDialog } from './ToText';
 import { drawingOpened, noteMenu, opensDrawing, trash } from './pageMenus';
 import { customizeLook } from './IconColor';
 import { savePdf } from './pdf';
+import { noteZoom, onNoteZoom, stepNoteZoom, watchZoom } from './zoom';
 import { toMarkdown } from '../../data/export/markdown';
 
 // Leaving a note saves it. Opening it again right away must wait for that.
@@ -57,7 +58,7 @@ function useNote(pageId: string): NoteEditor | null {
 }
 
 /** In full screen the page reaches both edges of a tablet, to write on all of it; only wider windows keep a margin. */
-const pageWidth = (full: boolean) => (full ? 'max-w-[1400px]' : 'max-w-[840px]');
+const pageWidth = (full: boolean) => (full ? 1400 : 840);
 
 /** A note, open for writing. Give it a key, so another note starts afresh. */
 export function NoteView({ page }: { page: Page }) {
@@ -135,7 +136,7 @@ function Plate({ page, children }: { page: Page; children: ReactNode }) {
   const inside = pages.filter((p) => p.parentId === page.id && p.trashedAt === null).length;
   const quiet = 'flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm text-on-surface-variant hover:bg-card-hover hover:text-on-surface';
   return (
-    <div className={`group/plate mx-auto w-full ${pageWidth(useFullNote())} px-5 pt-8 pb-4`}>
+    <div className={`group/plate w-full px-5 pt-8 pb-4`}>
       {page.icon && (
         <button type="button" aria-label="Change icon & color" onClick={() => customizeLook(page)} className="-ml-1 grid size-[78px] place-items-center rounded-tile text-[64px] leading-none hover:bg-card-hover">
           {page.icon}
@@ -161,9 +162,18 @@ function Plate({ page, children }: { page: Page; children: ReactNode }) {
   );
 }
 
+/** Ruled paper's red line, from the left edge of the page, and how far the writing moves over to leave a margin beside it. */
+const RED_LINE = 48;
+const MARGIN = 32;
+/** Zoomed out, lines stay a pixel wide on the screen, or they'd vanish. */
+const thick = (width: number) => `max(${width}px, ${width}px / var(--zoom))`;
 const PAPER: Record<PaperStyle, CSSProperties> = {
   BLANK: {},
-  RULED: { backgroundImage: 'linear-gradient(var(--color-line) 1px, transparent 1px)', backgroundSize: '100% 32px', backgroundPosition: '0 24px' },
+  // The lines are where the Kotlin app has them, so handwriting stays on them. The first would go through the first line of text, so paper covers it.
+  RULED: {
+    backgroundImage: `linear-gradient(var(--color-paper), var(--color-paper)), linear-gradient(var(--color-rule) ${thick(1)}, transparent 0)`,
+    backgroundSize: '100% 40px, 100% 32px', backgroundPosition: '0 0, 0 24px', backgroundRepeat: 'no-repeat, repeat',
+  },
   GRID: { backgroundImage: 'linear-gradient(var(--color-line) 1px, transparent 1px), linear-gradient(90deg, var(--color-line) 1px, transparent 1px)', backgroundSize: '24px 24px' },
   DOTS: { backgroundImage: 'radial-gradient(circle, var(--color-tile) 1.3px, transparent 1.6px)', backgroundSize: '24px 24px', backgroundPosition: '12px 12px' },
 };
@@ -205,7 +215,11 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
   const phone = useLayout().size === 'phone';
   const full = useFullNote();
   const scroller = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  /** Only to start with: from then on zooming sets it without drawing React again. */
+  const [startZoom] = useState(noteZoom);
+  useEffect(() => watchZoom({ scroller: scroller.current!, page: paper.current!, sheet: sheet.current! }), []);
   const list = useRef<HTMLDivElement>(null);
   const [drawing, setDrawing] = useState(() => opensDrawing(page.id));
   useEffect(drawingOpened, []);
@@ -401,7 +415,7 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
         // The picture first, so its file is always in use.
         editor.setItems([
           ...free,
-          { id: newId(), kind: 'IMAGE', x: box.left - origin.left, y: box.top - origin.top, w: box.width, h: (box.width * image.naturalHeight) / image.naturalWidth, text: '', file: block.text },
+          { id: newId(), kind: 'IMAGE', x: (box.left - origin.left) / noteZoom(), y: (box.top - origin.top) / noteZoom(), w: image.offsetWidth, h: (image.offsetWidth * image.naturalHeight) / image.naturalWidth, text: '', file: block.text },
         ]);
         editor.remove(block.id);
       },
@@ -412,8 +426,10 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
   const addTextBox = () => {
     if (!items || !sheet.current || !scroller.current) return;
     const id = newId();
-    const top = scroller.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top;
-    editor.setItems([...items, { id, kind: 'TEXT', x: 24, y: Math.max(0, top) + 60, w: Math.min(320, sheet.current.clientWidth - 48), h: 0, text: '', file: '' }]);
+    const seen = scroller.current.getBoundingClientRect();
+    const page = sheet.current.getBoundingClientRect();
+    const [left, top] = [(seen.left - page.left) / noteZoom(), (seen.top - page.top) / noteZoom()];
+    editor.setItems([...items, { id, kind: 'TEXT', x: Math.max(0, left) + 24, y: Math.max(0, top) + 60, w: Math.min(320, sheet.current.clientWidth - 48), h: 0, text: '', file: '' }]);
     requestAnimationFrame(() => sheet.current?.querySelector<HTMLElement>(`[data-item="${id}"]`)?.focus());
   };
   const putInText = (item: NoteItem) => {
@@ -595,7 +611,21 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
   };
 
   const bottom = Math.max(inkBottom(strokes ?? []), ...(items ?? []).map((i) => i.y + Math.max(i.h, 40)));
-  const right = Math.max(0, ...(items ?? []).map((i) => i.x + i.w), ...(strokes ?? []).map((s) => s.points.reduce((m, v, i) => (i % 3 === 0 && v > m ? v : m), 0)));
+  const drawn = useMemo(() => boundsOf(strokes ?? NO_STROKES), [strokes]);
+  const right = Math.max(0, drawn?.right ?? 0, ...(items ?? []).map((i) => i.x + i.w));
+  // Nothing scrolls to what's left of the page, so the page moves over for it.
+  const left = Math.max(page.paper === 'RULED' ? MARGIN : 0, Math.ceil(-(drawn?.left ?? 0)));
+  /**
+   * The page has no end: there's always room below and to the right of what's on it. The text keeps its width whatever the zoom,
+   * or its lines would break elsewhere than the handwriting beside them. Blank pages are centered; paper starts at the left.
+   */
+  const shape = {
+    '--zoom': startZoom,
+    '--column': `min(100cqw - ${left}px, ${pageWidth(full)}px)`,
+    '--left': page.paper === 'BLANK' ? `max(${left}px, (100cqw / var(--zoom) - var(--column)) / 2)` : `${left}px`,
+    '--page': `max(100cqw / var(--zoom), var(--left) + var(--column), ${right > 0 ? `var(--left) + ${Math.ceil(right)}px + 50cqw / var(--zoom)` : '0px'})`,
+    width: 'var(--page)', minHeight: 'calc(100% / var(--zoom))', transform: 'scale(var(--zoom))',
+  } as CSSProperties;
   const focused = blocks.find((b) => b.id === focusedId);
   const hidden = hiddenIn(blocks);
   const line = focused && isTextual(focused) && !hidden.has(focused.id) ? focused : undefined;
@@ -653,52 +683,76 @@ function NotePage({ editor, page, header }: { editor: NoteEditor; page: Page; he
           </>
         )}
       </div>
-      <div ref={scroller} className="scroll min-h-0 flex-1 overflow-x-auto">
-        {header(toWriting)}
-        {strokes === null && <p className="mx-auto max-w-[792px] rounded-2xl bg-card px-4 py-3 text-on-surface-variant">This note has handwriting this version can't show. It's kept as it is.</p>}
-        <div
-          ref={sheet} data-sheet className={`relative mx-auto w-full ${pageWidth(full)} pt-3 ${drawing ? 'cursor-crosshair select-none [&_textarea]:pointer-events-none' : ''}`}
-          style={{ ...PAPER[page.paper], minHeight: `calc(${bottom}px + 45vh)`, touchAction: drawing && finger ? 'none' : 'pan-x pan-y' }}
-          onContextMenuCapture={(e) => {
-            const box = e.currentTarget.getBoundingClientRect();
-            const hit = drawing && items ? pictureAt(items, e.clientX - box.left, e.clientY - box.top) : null;
-            if (!hit) {
-              // Away from any line: the page itself offers Paste, after the line being written (or the last).
-              const target = e.target as HTMLElement;
-              if (drawing || target.closest('[data-block],[data-item],textarea')) return;
-              e.preventDefault();
-              e.stopPropagation();
-              openMenu({ x: e.clientX, y: e.clientY }, [{ label: 'Paste', icon: 'down', hint: 'Ctrl V', onSelect: () => actions.paste(focusedId ?? blocks.at(-1)?.id ?? null) }]);
-              return;
-            }
-            e.preventDefault();
-            e.stopPropagation();
-            openMenu({ x: e.clientX, y: e.clientY }, itemMenu(editor, hit, putInText));
-          }}
-        >
-          <div
-            ref={list} tabIndex={-1} aria-label={picking ? `${pickedLines.length} lines selected: Delete removes them, Ctrl+C copies them` : undefined}
-            onBlur={(e) => picking && !e.currentTarget.contains(e.relatedTarget) && letGo()} onPointerDown={startDrag}
-            className={`outline-none ${picking ? 'select-none [&_textarea]:caret-transparent' : ''}`}
-          >
-            {blocks.map((b, i) => (
-              <BlockRow
-                key={b.id} editor={editor} block={b} actions={actions} hidden={hidden.has(b.id)} picked={pickedIds.has(b.id)} pictureOn={pics.includes(b.id)} number={b.type === 'NUMBERED' ? numberAt(blocks, i) : 0} alone={blocks.length === 1 && !hasFree}
-                child={b.childPageId === null ? undefined : pages.find((p) => p.id === b.childPageId && p.trashedAt === null)}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={scroller} className={`scroll @container min-h-0 flex-1 overflow-x-auto ${page.paper === 'RULED' ? 'bg-paper' : ''}`}>
+          <div ref={paper} className="absolute top-0 left-0 flex origin-top-left flex-col" style={shape}>
+            <div className="relative ml-(--left) w-(--column) shrink-0">{header(toWriting)}</div>
+            {strokes === null && <p className="relative mb-3 ml-[calc(var(--left)+24px)] w-[calc(var(--column)-48px)] shrink-0 rounded-2xl bg-card px-4 py-3 text-on-surface-variant">This note has handwriting this version can't show. It's kept as it is.</p>}
+            <div
+              ref={sheet} data-sheet className={`relative isolate ml-(--left) w-(--column) shrink-0 grow pt-3 ${drawing ? 'cursor-crosshair select-none [&_textarea]:pointer-events-none' : ''}`}
+              style={{ minHeight: `calc(${bottom}px + 90vh / var(--zoom))`, touchAction: drawing && finger ? 'none' : 'pan-x pan-y' }}
+              onContextMenuCapture={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                const hit = drawing && items ? pictureAt(items, (e.clientX - box.left) / noteZoom(), (e.clientY - box.top) / noteZoom()) : null;
+                if (!hit) {
+                  // Away from any line: the page itself offers Paste, after the line being written (or the last).
+                  const target = e.target as HTMLElement;
+                  if (drawing || target.closest('[data-block],[data-item],textarea')) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openMenu({ x: e.clientX, y: e.clientY }, [{ label: 'Paste', icon: 'down', hint: 'Ctrl V', onSelect: () => actions.paste(focusedId ?? blocks.at(-1)?.id ?? null) }]);
+                  return;
+                }
+                e.preventDefault();
+                e.stopPropagation();
+                openMenu({ x: e.clientX, y: e.clientY }, itemMenu(editor, hit, putInText));
+              }}
+            >
+              {/* The paper goes on past the text on both sides, and the pen writes on all of it. */}
+              <div
+                className="absolute inset-y-0 left-[calc(-1*var(--left))] -z-10 w-(--page)" style={PAPER[page.paper]}
+                onClick={(e) => !drawing && list.current && e.clientY > list.current.getBoundingClientRect().bottom && continueAtEnd()}
               />
-            ))}
-            {loose.map((p) => (
-              <div key={p.id} className="py-0.5 pr-5 pl-6"><PageLink page={p} /></div>
-            ))}
+              {/* From above the title down: nothing scrolls past the top of the page. */}
+              {page.paper === 'RULED' && <span aria-hidden className="pointer-events-none absolute -top-[9999px] bottom-0 -z-10 bg-red-line" style={{ left: RED_LINE - MARGIN, width: thick(1.5) }} />}
+              <div
+                ref={list} tabIndex={-1} aria-label={picking ? `${pickedLines.length} lines selected: Delete removes them, Ctrl+C copies them` : undefined}
+                onBlur={(e) => picking && !e.currentTarget.contains(e.relatedTarget) && letGo()} onPointerDown={startDrag}
+                className={`outline-none ${picking ? 'select-none [&_textarea]:caret-transparent' : ''}`}
+              >
+                {blocks.map((b, i) => (
+                  <BlockRow
+                    key={b.id} editor={editor} block={b} actions={actions} hidden={hidden.has(b.id)} picked={pickedIds.has(b.id)} pictureOn={pics.includes(b.id)} number={b.type === 'NUMBERED' ? numberAt(blocks, i) : 0} alone={blocks.length === 1 && !hasFree}
+                    child={b.childPageId === null ? undefined : pages.find((p) => p.id === b.childPageId && p.trashedAt === null)}
+                  />
+                ))}
+                {loose.map((p) => (
+                  <div key={p.id} className="py-0.5 pr-5 pl-6"><PageLink page={p} /></div>
+                ))}
+              </div>
+              {/* Clicking below the writing goes on from its end. */}
+              <div className="h-60 cursor-text" onClick={() => !drawing && continueAtEnd()} />
+              {items && <NoteItems editor={editor} items={items} locked={drawing} onPutInText={putInText} />}
+              <InkLayer page={sheet} scroller={scroller} editor={editor} strokes={strokes ?? NO_STROKES} tools={tools} active={drawing} finger={finger} dark={dark} selected={selected} setSelected={setSelected} />
+            </div>
           </div>
-          {/* Clicking below the writing goes on from its end. */}
-          <div className="h-60 cursor-text" onClick={() => !drawing && continueAtEnd()} />
-          {items && <NoteItems editor={editor} items={items} locked={drawing} onPutInText={putInText} />}
-          <InkLayer page={sheet} scroller={scroller} editor={editor} strokes={strokes ?? NO_STROKES} tools={tools} active={drawing} finger={finger} dark={dark} selected={selected} setSelected={setSelected} />
-          {/* Lets the page scroll sideways to things placed beyond its edge. */}
-          <span aria-hidden className="pointer-events-none absolute top-0 left-0 h-px" style={{ width: right }} />
         </div>
+        <ZoomControl phone={phone} />
       </div>
+    </div>
+  );
+}
+
+/** How large the page is; tapping it goes back to the usual size. On phones, where two fingers zoom, it only shows once they have. */
+function ZoomControl({ phone }: { phone: boolean }) {
+  const percent = Math.round(useSyncExternalStore(onNoteZoom, noteZoom) * 100);
+  if (phone && percent === 100) return null;
+  const part = 'grid min-h-9 min-w-9 place-items-center rounded-full text-sm font-medium hover:bg-card-hover';
+  return (
+    <div role="group" aria-label="Zoom" className="absolute right-4 bottom-4 z-20 flex items-center rounded-full bg-raised text-on-surface-variant shadow-float">
+      {!phone && <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => stepNoteZoom(-1)} className={part}>−</button>}
+      <button type="button" aria-label={`${percent}%, back to the usual size`} title="Back to 100%" onClick={() => stepNoteZoom(0)} className={`${part} px-2`}>{percent}%</button>
+      {!phone && <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => stepNoteZoom(1)} className={part}>+</button>}
     </div>
   );
 }

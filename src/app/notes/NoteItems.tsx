@@ -5,6 +5,7 @@ import type { NoteItem } from '../../data/notes/items';
 import { Picture, viewPicture } from '../pictures';
 import { contextMenu, menuButton, type MenuEntry } from '../ui/host';
 import { Icon } from '../ui/Icon';
+import { noteZoom } from './zoom';
 
 /** Text boxes and pictures placed anywhere on the page. */
 export function NoteItems({ editor, items, locked, onPutInText }: { editor: NoteEditor; items: readonly NoteItem[]; locked: boolean; onPutInText: (item: NoteItem) => void }) {
@@ -39,8 +40,8 @@ function Item({ item, editor, locked, onPutInText }: { item: NoteItem; editor: N
   const handle = (resize: boolean) => {
     let start: { px: number; py: number } | null = null;
     const at = (e: PointerEvent) => {
-      const dx = e.clientX - start!.px;
-      const dy = e.clientY - start!.py;
+      const dx = (e.clientX - start!.px) / noteZoom();
+      const dy = (e.clientY - start!.py) / noteZoom();
       return resize ? { x: item.x, y: item.y, w: Math.max(80, item.w + dx) } : { x: Math.max(0, item.x + dx), y: Math.max(0, item.y + dy), w: item.w };
     };
     return (event: PointerEvent<HTMLElement>) => {

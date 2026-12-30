@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, type RefObject } from 'react';
 import type { NoteEditor } from '../../data/notes/editor';
 import { boundsOf, HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, INK_COLORS, inkColor, movedBy, newStrokeId, PEN_WIDTHS, strokeHits, strokePath, strokesIn, type Box, type Point, type Stroke } from '../../data/notes/ink';
 import { textEraser, type TextEraser } from './textEraser';
+import { noteZoom, zoomBy } from './zoom';
 
 export type ToolName = 'PEN' | 'HIGHLIGHTER' | 'ERASER' | 'LASSO';
 export interface Tools {
@@ -50,6 +51,8 @@ const FLICK = 100;
 const GLIDE = 325;
 /** A hand often comes down just after the pen leaves the screen. Touches this soon aren't drawing. */
 const PALM = 500;
+/** Two fingers scroll until they've come this much closer or further apart. From then on they zoom too. */
+const PINCH = 16;
 /** The frame around selected handwriting, and how near it a drag still moves it. */
 const FRAME = 8;
 const NEAR = 12;
@@ -72,6 +75,7 @@ interface DrawingOptions {
 /**
  * The note's handwriting, and drawing on it. It listens on the whole page, so a pen can write over the text.
  * Finished strokes are a layer of their own, which scrolling only moves and the line being drawn never paints again.
+ * `will-change` names opacity, not transform: a layer for transforms keeps the sharpness it started with, and blurs when zoomed.
  */
 export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes, tools, active, finger, dark, selected, setSelected }: DrawingOptions) {
   const live = useRef<SVGPathElement>(null);
@@ -100,9 +104,63 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
     };
     /** The typed letters erased since the pen came down. */
     let text: TextEraser | null = null;
-    const touches = new Map<number, number>();
+    const touches = new Map<number, Point>();
+    /** The browser was told to leave the fingers on the page to us. */
+    let held = false;
+    /** How far apart two fingers were: when they came down, and once they zoom, the last time they were looked at. */
+    let apart = 0;
+    let pinching = false;
+    /** The finger that moved while the other may not have told yet. Between the two, a scroll looks like a pinch. */
+    let ahead: number | null = null;
+    const spread = () => {
+      const [a, b] = [...touches.values()];
+      return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
+    };
+    const touch = (event: PointerEvent) => {
+      // The first finger down is the only one, even if the end of an earlier one was missed.
+      if (event.isPrimary) {
+        touches.clear();
+        held = false;
+      }
+      touches.set(event.pointerId, [event.clientX, event.clientY]);
+      apart = spread();
+      pinching = false;
+      ahead = null;
+    };
+    const slide = (event: PointerEvent) => {
+      const before = touches.get(event.pointerId);
+      if (!before) return;
+      touches.set(event.pointerId, [event.clientX, event.clientY]);
+      // While a finger draws, two fingers scroll and zoom. Otherwise only where the browser left them to us.
+      if (touches.size < 2 || (drawing ?? lasso)?.pen || !(held || (latest.current.active && latest.current.finger))) return;
+      const across = (before[0] - event.clientX) / touches.size;
+      const by = (before[1] - event.clientY) / touches.size;
+      scrolls = [...scrolls.filter((s) => event.timeStamp - s.at < FLICK), { at: event.timeStamp, across, by }];
+      scroller.current?.scrollBy(across, by);
+      // A hand beside the pen mustn't zoom.
+      if (touches.size > 2 || event.timeStamp - penAt < PALM) return;
+      if (ahead === null) {
+        ahead = event.pointerId;
+        return;
+      }
+      if (ahead !== event.pointerId) ahead = null;
+      const now = spread();
+      if (!pinching && Math.abs(now - apart) <= PINCH) return;
+      if (pinching && apart > 0 && now > 0) {
+        const [a, b] = [...touches.values()];
+        zoomBy(now / apart, (a![0] + b![0]) / 2, (a![1] + b![1]) / 2);
+      }
+      pinching = true;
+      apart = now;
+    };
+    const lift = (event: PointerEvent) => {
+      if (!touches.delete(event.pointerId)) return;
+      // Two fingers that let go while moving keep the page going, like the system's own scrolling.
+      if (touches.size === 1 && event.type === 'pointerup' && !pinching) glide(event.timeStamp);
+      if (touches.size === 0) held = false;
+    };
     /** How far two fingers scrolled lately, and the frame that keeps it going once they let go. */
-    let scrolls: { at: number; by: number }[] = [];
+    let scrolls: { at: number; across: number; by: number }[] = [];
     let gliding = 0;
     const settle = () => {
       if (gliding) cancelAnimationFrame(gliding);
@@ -113,22 +171,28 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
       const recent = scrolls.filter((s) => now - s.at < FLICK);
       scrolls = [];
       if (recent.length === 0) return;
-      let speed = recent.reduce((sum, s) => sum + s.by, 0) / Math.max(16, now - recent[0]!.at);
+      const time = Math.max(16, now - recent[0]!.at);
+      let across = recent.reduce((sum, s) => sum + s.across, 0) / time;
+      let speed = recent.reduce((sum, s) => sum + s.by, 0) / time;
       let last: number | null = null;
       const step = (time: number) => {
         const passed = last === null ? 16 : Math.min(50, time - last);
         last = time;
-        scroller.current?.scrollBy(0, speed * passed);
+        scroller.current?.scrollBy(across * passed, speed * passed);
+        across *= Math.exp(-passed / GLIDE);
         speed *= Math.exp(-passed / GLIDE);
-        gliding = Math.abs(speed) > 0.02 ? requestAnimationFrame(step) : 0;
+        gliding = Math.hypot(across, speed) > 0.02 ? requestAnimationFrame(step) : 0;
       };
       gliding = requestAnimationFrame(step);
     };
     /** When a pen last wrote or hovered here. */
     let penAt = -Infinity;
-    const at = (event: PointerEvent): Point => {
-      const box = el.getBoundingClientRect();
-      return [event.clientX - box.left, event.clientY - box.top];
+    /** A place on the page, at its usual size. */
+    const at = (event: PointerEvent, box = el.getBoundingClientRect()): Point => [(event.clientX - box.left) / noteZoom(), (event.clientY - box.top) / noteZoom()];
+    /** The same for writing, which can't leave the page at the top or left: nothing scrolls there. */
+    const inside = (event: PointerEvent, box?: DOMRect): Point => {
+      const [x, y] = at(event, box);
+      return [Math.max(-el.offsetLeft, x), Math.max(0, y)];
     };
     const chosen = () => (editor.get().strokes ?? []).filter((s) => latest.current.selected.has(s.id));
     const showLasso = () => {
@@ -168,10 +232,9 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
       stop();
     };
 
-    const add = (event: PointerEvent, box = el.getBoundingClientRect()) => {
+    const add = (event: PointerEvent, box?: DOMRect) => {
       const d = drawing!;
-      const x = event.clientX - box.left;
-      const y = Math.max(0, event.clientY - box.top);
+      const [x, y] = inside(event, box);
       if (Math.hypot(event.clientX - d.startX, event.clientY - d.startY) > 3) d.moved = true;
       if (!d.stroke) {
         if (d.button && event.pressure === 0 && (event.buttons & CONTACT) === 0) {
@@ -250,11 +313,7 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
       const { tools: t, active: on, finger: byFinger } = latest.current;
       const pen = event.pointerType === 'pen';
       if (pen) penAt = event.timeStamp;
-      if (event.pointerType === 'touch') {
-        // The first finger down is the only one, even if the end of an earlier one was missed.
-        if (event.isPrimary) touches.clear();
-        touches.set(event.pointerId, event.clientY);
-      }
+      if (event.pointerType === 'touch') touch(event);
       const busy = drawing ?? lasso;
       // A hand resting on the page doesn't stop the pen, or move what it lies on.
       if (busy?.pen && !pen) return event.stopPropagation();
@@ -279,9 +338,9 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
         const [x, y] = at(event);
         const box = boundsOf(chosen());
         const reach = FRAME + NEAR;
-        const inside = box && x > box.left - reach && x < box.right + reach && y > box.top - reach && y < box.bottom + reach;
-        lasso = { pointer: event.pointerId, pen, points: [[x, y]], drag: inside ? { x, y, dx: 0, dy: 0 } : null };
-        if (!inside) latest.current.setSelected(new Set());
+        const onIt = box && x > box.left - reach && x < box.right + reach && y > box.top - reach && y < box.bottom + reach;
+        lasso = { pointer: event.pointerId, pen, points: [[x, y]], drag: onIt ? { x, y, dx: 0, dy: 0 } : null };
+        if (!onIt) latest.current.setSelected(new Set());
         return;
       }
       if (latest.current.selected.size > 0) latest.current.setSelected(new Set());
@@ -295,16 +354,7 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
     const move = (event: PointerEvent) => {
       if (event.pointerType === 'pen') penAt = event.timeStamp;
       watch(event);
-      const before = touches.get(event.pointerId);
-      if (before !== undefined) {
-        touches.set(event.pointerId, event.clientY);
-        // While a finger draws, two fingers scroll.
-        if (touches.size > 1 && !(drawing ?? lasso)?.pen && latest.current.active && latest.current.finger) {
-          const by = (before - event.clientY) / touches.size;
-          scrolls = [...scrolls.filter((s) => event.timeStamp - s.at < FLICK), { at: event.timeStamp, by }];
-          scroller.current?.scrollBy(0, by);
-        }
-      }
+      slide(event);
       if (lasso?.pointer === event.pointerId) {
         const [x, y] = at(event);
         const last = lasso.points.at(-1)!;
@@ -321,8 +371,7 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
     };
     const up = (event: PointerEvent) => {
       watch(event);
-      // Two fingers that let go while moving keep the page going, like the system's own scrolling.
-      if (touches.delete(event.pointerId) && touches.size === 1 && event.type === 'pointerup') glide(event.timeStamp);
+      lift(event);
       if (lasso?.pointer === event.pointerId) {
         const { points, drag } = lasso;
         stop();
@@ -338,8 +387,7 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
       const { stroke, moved, startedAt, switched } = drawing;
       if (stroke && moved && event.type === 'pointerup') {
         // Smoothing trails behind, so end where the pen did.
-        const box = el.getBoundingClientRect();
-        stroke.points.push(event.clientX - box.left, Math.max(0, event.clientY - box.top), stroke.points.at(-1) ?? 0.5);
+        stroke.points.push(...inside(event), stroke.points.at(-1) ?? 0.5);
       }
       stop();
       if (event.type === 'pointercancel') return;
@@ -355,7 +403,22 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
       } else if (stroke) keep(stroke);
     };
     // The page would scroll under the pen otherwise. A pointer's "down" always comes before its "touchstart".
-    const hold = (event: TouchEvent) => (drawing || lasso) && event.preventDefault();
+    // Two fingers are ours, to zoom with, unless the first already scrolls the page.
+    const hold = (event: TouchEvent) => {
+      const two = event.touches?.length > 1 && event.cancelable;
+      if (two) held = true;
+      if (drawing || lasso || two) event.preventDefault();
+    };
+    /** Fingers on the title zoom and scroll with those on the page, but never draw. */
+    const outside = (event: PointerEvent) => event.pointerType === 'touch' && !el.contains(event.target as Node);
+    const downOutside = (event: PointerEvent) => {
+      if (!outside(event)) return;
+      settle();
+      touch(event);
+      if (touches.size > 1 && !(drawing ?? lasso)?.pen) giveUp();
+    };
+    const moveOutside = (event: PointerEvent) => void (outside(event) && slide(event));
+    const upOutside = (event: PointerEvent) => void (outside(event) && lift(event));
     // Holding the pen still, or its side button, isn't asking for a menu.
     const noMenu = (event: MouseEvent) => {
       const { pointerType } = event as PointerEvent;
@@ -370,9 +433,13 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
     el.addEventListener('wheel', settle, { passive: true });
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    el.addEventListener('touchstart', hold, { passive: false });
     // Around the page too: the title and the space beside it.
     const around = scroller.current;
+    around?.addEventListener('touchstart', hold, { passive: false });
+    around?.addEventListener('pointerdown', downOutside);
+    around?.addEventListener('pointermove', moveOutside);
+    around?.addEventListener('pointerup', upOutside);
+    around?.addEventListener('pointercancel', upOutside);
     around?.addEventListener('contextmenu', noMenu, { capture: true });
     window.addEventListener('spen-barrel', onBarrel);
     return () => {
@@ -382,7 +449,11 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
       el.removeEventListener('wheel', settle);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
-      el.removeEventListener('touchstart', hold);
+      around?.removeEventListener('touchstart', hold);
+      around?.removeEventListener('pointerdown', downOutside);
+      around?.removeEventListener('pointermove', moveOutside);
+      around?.removeEventListener('pointerup', upOutside);
+      around?.removeEventListener('pointercancel', upOutside);
       around?.removeEventListener('contextmenu', noMenu, { capture: true });
       window.removeEventListener('spen-barrel', onBarrel);
     };
@@ -395,7 +466,7 @@ export const InkLayer = memo(function InkLayer({ page, scroller, editor, strokes
   const layer = 'pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible';
   return (
     <>
-      <svg aria-hidden={strokes.length === 0} role="img" aria-label="Handwriting" className={`${layer} will-change-transform`}>
+      <svg aria-hidden={strokes.length === 0} role="img" aria-label="Handwriting" className={`${layer} will-change-[opacity]`}>
         {rest.map((s) => (
           <StrokeView key={s.id} stroke={s} dark={dark} />
         ))}

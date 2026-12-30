@@ -56,7 +56,7 @@ project_expenses/photos/ideas(projectId), project_notes(pageId). One column each
 - `dueAt` is local midnight when `hasTime` is 0. Subtasks have `parentId` and no list or project.
 
 **JSON inside `pages`** (kotlinx.serialization; defaults are left out, so every reader must supply them; empty string = none)
-- `ink`: `{version=1, strokes:[{id, tool: PEN|HIGHLIGHTER, color: ARGB number, width, points:[x,y,pressure,…]}]}` in dp.
+- `ink`: `{version=1, strokes:[{id, tool: PEN|HIGHLIGHTER, color: ARGB number, width, points:[x,y,pressure,…]}]}` in dp. x can be below 0: that's the margin left of the text on ruled paper. The Kotlin app keeps such ink but doesn't show it.
 - `items`: `{version=1, items:[{id, kind: TEXT|IMAGE, x, y, w, h=0, text="", file=""}]}` in dp.
 - Stroke ids are 64-bit. OneNote imports use nanosecond clocks, which JavaScript rounds above 2^53, so never match strokes across apps by id.
 - Either column can exceed 2 MB, more than Android reads in one row. Lists select them as `''`; the editor reads them with `substr`.

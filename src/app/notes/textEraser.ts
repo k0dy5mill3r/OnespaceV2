@@ -1,3 +1,5 @@
+import { noteZoom } from './zoom';
+
 /**
  * Finds the typed letters a pen passes over, on lines and in text boxes. Nothing is deleted before the pen lifts: the
  * text would close up under it, and the next letters would slide into its way.
@@ -27,6 +29,11 @@ interface Letter extends Box {
 }
 
 const touches = (b: Box, x: number, y: number) => Math.hypot(x - Math.min(Math.max(x, b.left), b.right), y - Math.min(Math.max(y, b.top), b.bottom)) <= REACH;
+/** Where something on the screen is on the page, at its usual size. */
+const onPage = (b: DOMRect, page: DOMRect): Box => {
+  const zoom = noteZoom();
+  return { left: (b.left - page.left) / zoom, top: (b.top - page.top) / zoom, right: (b.right - page.left) / zoom, bottom: (b.bottom - page.top) / zoom };
+};
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 /**
@@ -47,7 +54,7 @@ function lettersIn(field: HTMLTextAreaElement, page: DOMRect): Letter[] {
     range.setStart(text, index);
     range.setEnd(text, index + segment.length);
     const box = range.getBoundingClientRect();
-    if (box.height > 0) letters.push({ start: index, end: index + segment.length, left: box.left - page.left, top: box.top - page.top, right: box.right - page.left, bottom: box.bottom - page.top });
+    if (box.height > 0) letters.push({ start: index, end: index + segment.length, ...onPage(box, page) });
   }
   copy.remove();
   return letters;
@@ -56,8 +63,7 @@ function lettersIn(field: HTMLTextAreaElement, page: DOMRect): Letter[] {
 export function textEraser(sheet: HTMLElement): TextEraser {
   const page = sheet.getBoundingClientRect();
   const fields = [...sheet.querySelectorAll<HTMLTextAreaElement>('[data-block]:not([hidden]) textarea, textarea[data-item]')].map((field) => {
-    const { left, top, right, bottom } = field.getBoundingClientRect();
-    const box: Box = { left: left - page.left, top: top - page.top, right: right - page.left, bottom: bottom - page.top };
+    const box = onPage(field.getBoundingClientRect(), page);
     return { field, id: field.dataset.item ?? field.closest<HTMLElement>('[data-block]')!.dataset.block!, box, letters: null as Letter[] | null, gone: new Set<Letter>() };
   });
   return {
